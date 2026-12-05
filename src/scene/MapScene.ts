@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -74,6 +75,15 @@ export class MapScene {
   private cursor: THREE.Mesh;
   private cursorMat: THREE.ShaderMaterial;
   private labelLayer: HTMLElement;
+  /** x/y/z move gizmo on the selected figure, as in brainiact's scalpel */
+  private gizmo: TransformControls;
+  private anchor = new THREE.Object3D();
+  private gizmoDragging = false;
+  /** figure under the pointer, which gets the trash button */
+  private hovered: Token | null = null;
+  private trash: HTMLButtonElement;
+  private trashHover = false;
+  private trashTimer = 0;
   private labels = new Map<string, HTMLElement>();
   private rebuildPending = false;
   private lastRebuild = 0;
@@ -168,12 +178,41 @@ export class MapScene {
     el.addEventListener('pointerdown', (e) => this.pointerDown(e));
     el.addEventListener('pointermove', (e) => this.pointerMove(e));
     el.addEventListener('pointerup', (e) => this.pointerUp(e));
-    el.addEventListener('pointerleave', () => { this.cursor.visible = false; });
+    el.addEventListener('pointerleave', () => { this.cursor.visible = false; this.setHover(null); });
     el.addEventListener('dblclick', (e) => {
       const t = this.pickToken(e);
       if (t) this.focusOn(new THREE.Vector3(t.data.x, t.group.position.y, t.data.z));
     });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // registered after our own pointer listeners, so pointerDown can see gizmo.axis
+    this.gizmo = new TransformControls(this.camera, el);
+    this.gizmo.setSize(0.8);
+    this.gizmo.setSpace('world');
+    this.gizmo.addEventListener('dragging-changed', (e) => {
+      this.gizmoDragging = !!e.value;
+      this.controls.enabled = !e.value;
+      if (this.selected) this.selected.liftTarget = 0;
+      if (!e.value) this.onTokensChanged?.();
+    });
+    this.gizmo.addEventListener('objectChange', () => this.anchorMoved());
+    this.scene.add(this.anchor, this.gizmo.getHelper());
+
+    this.trash = document.createElement('button');
+    this.trash.className = 'trash';
+    this.trash.title = 'Remove figure';
+    this.trash.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor"><path d="M6 1.5h4l.5 1H14v1.6H2V2.5h3.5zM3.2 5h9.6l-.7 9.1a1 1 0 0 1-1 .9H4.9a1 1 0 0 1-1-.9zm2.6 1.6.3 6.6h1.2l-.2-6.6zm3.1 0-.2 6.6h1.2l.3-6.6z"/></svg>';
+    this.trash.style.display = 'none';
+    this.trash.addEventListener('pointerenter', () => { this.trashHover = true; clearTimeout(this.trashTimer); });
+    this.trash.addEventListener('pointerleave', () => { this.trashHover = false; this.setHover(null); });
+    this.trash.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const t = this.hovered;
+      this.trashHover = false;
+      this.hideTrash();
+      if (t) this.removeToken(t.data.id);
+    });
+    host.appendChild(this.trash);
 
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
@@ -427,6 +466,7 @@ export class MapScene {
       if (lab) lab.dataset.hidden = vis ? '' : '1';
     }
     if (this.selected && !this.selected.group.visible) this.select(null);
+    if (this.hovered && !this.hovered.group.visible) this.hideTrash();
   }
 
   private respawnTokens() {
@@ -439,6 +479,7 @@ export class MapScene {
   }
 
   private removeTokenObj(t: Token) {
+    if (this.hovered === t) this.hideTrash();
     this.scene.remove(t.group);
     t.dispose();
     this.labels.get(t.data.id)?.remove();
@@ -457,7 +498,78 @@ export class MapScene {
     this.selected = t;
     if (t) t.setSelected(true);
     for (const [id, lab] of this.labels) lab.classList.toggle('sel', !!t && id === t.data.id);
+    this.updateGizmo();
     this.onSelect?.(t ? { ...t.data } : null);
+  }
+
+  // ───────────────────────────── x / y / z moves ─────────────────────────────
+
+  private updateGizmo() {
+    const t = this.selected;
+    if (t && this.mode !== 'walls' && t.group.visible) {
+      this.syncAnchor();
+      if (this.gizmo.object !== this.anchor) this.gizmo.attach(this.anchor);
+    } else if (this.gizmo.object) this.gizmo.detach();
+  }
+
+  private syncAnchor() {
+    const t = this.selected;
+    if (t) this.anchor.position.set(t.data.x, t.group.position.y + t.midY, t.data.z);
+  }
+
+  /** highest a figure may be raised above its floor */
+  maxElevation() { return Math.max(2, this.stories) * this.storyHeight; }
+
+  private anchorMoved() {
+    const t = this.selected;
+    if (!t || !this.grid) return;
+    const g = this.grid, a = this.anchor.position;
+    t.data.x = THREE.MathUtils.clamp(a.x, -g.w / 2, g.w / 2);
+    t.data.z = THREE.MathUtils.clamp(a.z, -g.h / 2, g.h / 2);
+    t.data.y = THREE.MathUtils.clamp(a.y - t.midY - t.baseY(), 0, this.maxElevation());
+    t.sync();
+    this.syncAnchor();
+    this.onSelect?.({ ...t.data });
+  }
+
+  /** move the selected figure by whole squares (x east, y up, z south) */
+  nudgeSelected(dx: number, dy: number, dz: number) {
+    const t = this.selected;
+    if (!t || !this.grid) return;
+    const g = this.grid, s = this.square;
+    t.data.x = THREE.MathUtils.clamp(t.data.x + dx * s, -g.w / 2, g.w / 2);
+    t.data.z = THREE.MathUtils.clamp(t.data.z + dz * s, -g.h / 2, g.h / 2);
+    t.data.y = THREE.MathUtils.clamp((t.data.y ?? 0) + dy * s, 0, this.maxElevation());
+    t.sync();
+    this.onTokensChanged?.();
+    this.onSelect?.({ ...t.data });
+  }
+
+  /** board size, for the x / y / z sliders */
+  bounds() {
+    return { w: this.grid?.w ?? 0, h: this.grid?.h ?? 0, square: this.square, maxY: this.maxElevation() };
+  }
+
+  // ───────────────────────────── hover trash ─────────────────────────────
+
+  private setHover(t: Token | null) {
+    if (t) {
+      clearTimeout(this.trashTimer);
+      this.hovered = t;
+      this.trash.style.display = '';
+      this.trash.dataset.side = t.data.allegiance;
+      return;
+    }
+    if (!this.hovered) return;
+    clearTimeout(this.trashTimer);
+    // a short grace period, so the pointer can travel from the figure to the button
+    this.trashTimer = window.setTimeout(() => { if (!this.trashHover) this.hideTrash(); }, 450);
+  }
+
+  private hideTrash() {
+    clearTimeout(this.trashTimer);
+    this.hovered = null;
+    this.trash.style.display = 'none';
   }
 
   // ───────────────────────────── input ─────────────────────────────
@@ -507,6 +619,8 @@ export class MapScene {
   }
 
   private pointerDown(e: PointerEvent) {
+    // the gizmo handles its own drags
+    if (e.button === 0 && this.gizmo.object && this.gizmo.axis) return;
     this.down = { x: e.clientX, y: e.clientY, button: e.button };
     if (e.button !== 0) return;
     const t = this.mode !== 'walls' ? this.pickToken(e) : null;
@@ -542,6 +656,8 @@ export class MapScene {
       return;
     }
     if (this.painting) { this.paintAt(e); return; }
+    if (this.gizmoDragging) return;
+    this.setHover(this.mode !== 'walls' && !(e.buttons & 3) ? this.pickToken(e) : null);
     this.updateCursor(e);
   }
 
@@ -670,6 +786,8 @@ export class MapScene {
     this.cursor.visible = false;
     // in wall mode left paints, so let right-drag orbit instead of pan
     this.controls.mouseButtons.RIGHT = m === 'walls' ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+    if (m === 'walls') this.hideTrash();
+    this.updateGizmo();
   }
 
   // ───────────────────────────── frame ─────────────────────────────
@@ -706,8 +824,23 @@ export class MapScene {
     }
     this.controls.update();
     for (const tok of this.tokens.values()) tok.tick(dt, t);
+    if (this.selected && !this.gizmoDragging) this.syncAnchor();
     this.composer.render();
     this.placeLabels();
+    this.placeTrash();
+  }
+
+  private placeTrash() {
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    const v = new THREE.Vector3();
+    const hv = this.hovered;
+    if (hv) {
+      const s = this.square * this.view.figureScale * ({ tiny: 0.5, small: 0.8, medium: 1, large: 2, huge: 3 })[hv.data.size];
+      v.set(hv.data.x, hv.group.position.y + s * 1.45 + hv.lift * this.square * 0.6, hv.data.z).project(this.camera);
+      const lab = this.labels.get(hv.data.id);
+      const lw = this.view.labels && lab && lab.style.display !== 'none' ? lab.offsetWidth / 2 + 4 : -10;
+      this.trash.style.transform = `translate(${((v.x + 1) / 2) * w + lw}px, ${((1 - v.y) / 2) * h}px) translate(0, -100%)`;
+    }
   }
 
   private placeLabels() {

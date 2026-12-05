@@ -146,8 +146,24 @@ export class App {
       ($('selName') as HTMLInputElement).value = t.name;
       ($('selSize') as HTMLSelectElement).value = t.size;
       this.setSeg('selSide', t.allegiance);
+      this.showPosition(t);
     }
     this.renderRoster();
+  }
+
+  /** x / y / z sliders: x east, y height above the floor, z south; read out in feet */
+  private showPosition(t: TokenData) {
+    const b = this.scene.bounds();
+    const ft = (v: number) => `${Math.round((v / b.square) * 5)} ft`;
+    const set = (id: string, min: number, max: number, v: number, label: string) => {
+      const el = $(id) as HTMLInputElement;
+      el.min = String(min); el.max = String(max);
+      if (document.activeElement !== el) el.value = String(v);
+      $(`${id}o`).textContent = label;
+    };
+    set('selX', -b.w / 2, b.w / 2, t.x, ft(t.x + b.w / 2));
+    set('selY', 0, b.maxY, t.y ?? 0, ft(t.y ?? 0));
+    set('selZ', -b.h / 2, b.h / 2, t.z, ft(t.z + b.h / 2));
   }
 
   private renderRoster() {
@@ -207,6 +223,15 @@ export class App {
     $('selName').oninput = (e) => { const id = sel(); if (id) this.scene.updateToken(id, { name: (e.target as HTMLInputElement).value }); };
     this.segHandler('selSide', (v) => { const id = sel(); if (id) this.scene.updateToken(id, { allegiance: v as Allegiance }); });
     $('selSize').onchange = (e) => { const id = sel(); if (id) this.scene.updateToken(id, { size: (e.target as HTMLSelectElement).value as SizeClass }); };
+    for (const ax of ['x', 'y', 'z'] as const) {
+      $(`sel${ax.toUpperCase()}`).oninput = (e) => {
+        const id = sel();
+        if (!id) return;
+        this.scene.updateToken(id, { [ax]: Number((e.target as HTMLInputElement).value) });
+        const t = this.scene.tokenList().find((x) => x.id === id);
+        if (t) this.showPosition(t);
+      };
+    }
     $('selRotL').onclick = () => this.rotateSelected(Math.PI / 4);
     $('selRotR').onclick = () => this.rotateSelected(-Math.PI / 4);
     $('selDup').onclick = () => this.duplicateSelected();
@@ -297,6 +322,10 @@ export class App {
       case '[': case 'pagedown': this.scene.setFocus(this.scene.focus - 1); this.renderStories(); break;
       case ']': case 'pageup': this.scene.setFocus(this.scene.focus + 1); this.renderStories(); break;
       case '1': case '2': case '3': case '4': case '5': case '6': this.scene.setFocus(Number(e.key) - 1); this.renderStories(); break;
+      case 'arrowleft': if (id) { this.scene.nudgeSelected(-1, 0, 0); e.preventDefault(); } break;
+      case 'arrowright': if (id) { this.scene.nudgeSelected(1, 0, 0); e.preventDefault(); } break;
+      case 'arrowup': if (id) { this.scene.nudgeSelected(0, e.shiftKey ? 1 : 0, e.shiftKey ? 0 : -1); e.preventDefault(); } break;
+      case 'arrowdown': if (id) { this.scene.nudgeSelected(0, e.shiftKey ? -1 : 0, e.shiftKey ? 0 : 1); e.preventDefault(); } break;
       case 'delete': case 'backspace': if (id) { this.scene.removeToken(id); e.preventDefault(); } break;
       case 'escape':
         if (!$('maps').hidden) $('maps').hidden = true;

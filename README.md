@@ -22,7 +22,8 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Pick a map | Click the title (top left) or press **M**. 57 maps ship with the site, or upload your own image |
 | Orbit / pan / zoom | Left-drag / right-drag / scroll |
 | Place figures | Pick **Friendly** (**F**) or **Enemy** (**X**), choose a size, then click the board |
-| Move a figure | Drag it (it lifts off its base while held) |
+| Move a figure | Drag it across the floor, or select it and drag the **X / Y / Z** gizmo arrows (red east–west, green up–down, blue north–south), as in brainiact's scalpel. The *Selected* panel has X/Y/Z sliders in feet. **Arrow keys** move it a square; **Shift+↑/↓** raise or lower it (flying, on a ledge) |
+| Delete a figure | Hover it and click the small trash icon by its name, or **Del**, or *Remove* |
 | Edit a figure | Click it: rename it, change its side or size, turn it (**Q**/**R**), copy it (**D**) or remove it (**Del**) |
 | Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
 | See through | *Wall opacity* (View) sets how ghostly walls and upper floors are. The default is see-through, and 1 makes them solid with true colours. *Story height* sets the height of each level |

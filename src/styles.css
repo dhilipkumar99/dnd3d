@@ -164,3 +164,22 @@ button.danger { color: #ff8a8a; }
 .label[data-hidden="1"] { display: none !important; }
 #secWalls.traced .auto-only { display: none; }
 #wallSource { margin: 0 0 6px; }
+
+/* x / y / z position sliders, coloured like the gizmo's axes */
+.xyz { margin: 6px 0 4px; }
+.slider.axis { margin: 4px 0; gap: 8px; }
+.slider.axis b { width: 12px; font-weight: 700; }
+.slider.axis input { flex: 1; width: auto; }
+.slider.axis output { width: 46px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font-size: 11.5px; }
+.ax-x b { color: #ff4d4d; } .ax-x input { accent-color: #ff4d4d; }
+.ax-y b { color: #5bd65b; } .ax-y input { accent-color: #5bd65b; }
+.ax-z b { color: #4d7dff; } .ax-z input { accent-color: #4d7dff; }
+
+/* hover trash button above a figure */
+.trash {
+  position: absolute; left: 0; top: 0; z-index: 3; display: grid; place-items: center;
+  width: 20px; height: 20px; padding: 0; border-radius: 5px; cursor: pointer;
+  background: rgba(5,7,12,0.82); border: 1px solid rgba(255,255,255,0.18); color: #e9eef7;
+  will-change: transform; transition: background .12s, color .12s, border-color .12s;
+}
+.trash:hover { background: #d9343f; border-color: #ff6b75; color: #fff; }

@@ -22,6 +22,8 @@ export interface TokenData {
   rot: number;
   /** storey the figure stands on (0 = ground) */
   level?: number;
+  /** height above that storey's floor, world units (flying, on a ledge) */
+  y?: number;
 }
 
 export const AURA: Record<Allegiance, string> = { friendly: '#2f8cff', enemy: '#ff2b3c' };
@@ -35,6 +37,7 @@ export function normalizeToken(d: TokenData): TokenData {
   delete legacy.color;
   d.allegiance = d.allegiance === 'enemy' ? 'enemy' : 'friendly';
   if (!(d.size in SIZE_SCALE)) d.size = 'medium';
+  if (!(Number(d.y) > 0)) d.y = 0;
   return d;
 }
 
@@ -167,8 +170,17 @@ export class Token {
     this.bodyMat.uniforms.uSelected.value = on ? 1 : 0;
   }
 
+  /** world height of the floor this figure stands on */
+  baseY() {
+    const l = this.data.level ?? 0;
+    return l * this.storyH + (l > 0 ? 0.6 : 0);
+  }
+
+  /** world height of the figure's middle, where the move gizmo sits */
+  get midY() { return SIZE_SCALE[this.data.size] * this.square * HEIGHT * 0.5; }
+
   sync() {
-    this.group.position.set(this.data.x, (this.data.level ?? 0) * this.storyH + ((this.data.level ?? 0) > 0 ? 0.6 : 0), this.data.z);
+    this.group.position.set(this.data.x, this.baseY() + (this.data.y ?? 0), this.data.z);
     this.figure.rotation.y = this.data.rot;
   }
 

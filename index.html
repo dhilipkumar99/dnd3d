@@ -52,7 +52,7 @@
             </select>
           </label>
         </div>
-        <p class="hint" id="placeHint">Pick Friendly (F) or Enemy (X), then click the map. Figures go on the storey in view. Drag to move them.</p>
+        <p class="hint" id="placeHint">Pick Friendly (F) or Enemy (X), then click the map. Figures go on the storey in view. Drag a figure, or its X/Y/Z arrows, to move it.</p>
       </section>
 
       <section id="secStories">
@@ -83,6 +83,11 @@
               <option value="medium">Medium</option><option value="large">Large</option><option value="huge">Huge</option>
             </select>
           </label>
+        </div>
+        <div class="xyz" id="selXYZ" title="Drag the coloured gizmo arrows on the figure, or use these. Arrow keys move a square; Shift+↑/↓ raise and lower">
+          <label class="slider axis ax-x"><b>X</b><input id="selX" type="range" step="0.1" /><output id="selXo"></output></label>
+          <label class="slider axis ax-y"><b>Y</b><input id="selY" type="range" step="0.1" min="0" /><output id="selYo"></output></label>
+          <label class="slider axis ax-z"><b>Z</b><input id="selZ" type="range" step="0.1" /><output id="selZo"></output></label>
         </div>
         <div class="row btns">
           <button id="selRotL" title="Turn left (Q)">⟲</button>
