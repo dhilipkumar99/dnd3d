@@ -6,7 +6,16 @@ import type { ViewSettings } from './scene/MapScene';
 
 const NS = 'dnd3d:v1';
 
-export interface WallState { edits: number[]; opts: AnalyzeOptions; w: number; h: number }
+export interface WallState {
+  edits: number[];
+  /** upper-floor edits (1 add, 2 remove) */
+  slab?: number[];
+  /** storey count chosen by the user */
+  stories?: number;
+  opts: AnalyzeOptions;
+  w: number;
+  h: number;
+}
 
 export interface SceneFile {
   app: 'dnd3d';

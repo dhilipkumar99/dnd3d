@@ -20,6 +20,8 @@ export interface TokenData {
   z: number;
   /** facing, radians */
   rot: number;
+  /** storey the figure stands on (0 = ground) */
+  level?: number;
 }
 
 export const AURA: Record<Allegiance, string> = {
@@ -55,6 +57,8 @@ export class Token {
   private motes: THREE.Points;
   private bob = Math.random() * 10;
   lift = 0;
+  /** world height of one storey, set by the scene */
+  storyH = 0;
   liftTarget = 0;
 
   constructor(public data: TokenData, private square: number, uniforms: { uTime: { value: number }; uPixelRatio: { value: number }; uScale: { value: number } }) {
@@ -210,7 +214,7 @@ export class Token {
   setSelected(on: boolean) { this.ringMat.uniforms.uSelected.value = on ? 1 : 0; }
 
   sync() {
-    this.group.position.set(this.data.x, 0, this.data.z);
+    this.group.position.set(this.data.x, (this.data.level ?? 0) * this.storyH + ((this.data.level ?? 0) > 0 ? 0.6 : 0), this.data.z);
     this.figure.rotation.y = this.data.rot;
   }
 

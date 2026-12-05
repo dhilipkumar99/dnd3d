@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyze, KIND_WALL } from '../src/map/analyze';
-import { buildParticles } from '../src/map/build';
+import { buildFloor, buildStructure } from '../src/map/build';
+import { planStories } from '../src/map/stories';
 import { rle, unrle } from '../src/store';
 
 /** a synthetic floor plan: noisy dark floor, two light rooms' walls */
@@ -34,13 +35,36 @@ describe('analyze', () => {
     expect(wall / total).toBeLessThan(0.05);
   });
 
-  it('builds a particle buffer with wall columns', () => {
+  it('builds floor and wall particles', () => {
     const color = new Uint8Array(w * h * 3 * 4).fill(128);
-    const b = buildParticles({ grid: g, walls: g.autoWalls, color, sub: 2, layers: 8 });
-    expect(b.count).toBeGreaterThan(w * h * 4);
-    let walls = 0;
-    for (let i = 0; i < b.count; i++) if (b.wall[i] >= 0) walls++;
-    expect(walls).toBeGreaterThan(1000);
+    const f = buildFloor({ grid: g, walls: g.autoWalls, color, sub: 2 });
+    expect(f.count).toBeGreaterThan(w * h * 4);
+    const plan = planStories(g.autoWalls, w, h, 1);
+    const s = buildStructure({ grid: g, walls: g.autoWalls, plan, color, sub: 2, layers: 8 });
+    expect(s.count).toBeGreaterThan(1000);
+  });
+});
+
+describe('stories', () => {
+  const w = 150, h = 200;
+  const g = analyze(plan(w, h), w, h);
+  const p = planStories(g.autoWalls, w, h, 3);
+
+  it('puts an upper floor over the building, not the yard', () => {
+    let inside = 0, outside = 0;
+    for (let y = 40; y < 160; y++) { if (p.slab[y * w + 45]) inside++; if (p.slab[y * w + 140]) outside++; }
+    expect(inside).toBeGreaterThan(100);
+    expect(outside).toBe(0);
+  });
+
+  it('carries building walls up as structure and stacks storeys', () => {
+    expect(p.structural[100 * w + 21]).toBe(1);
+    const color = new Uint8Array(w * h * 3 * 4).fill(128);
+    const s = buildStructure({ grid: g, walls: g.autoWalls, plan: p, color, sub: 2, layers: 8 });
+    let maxStory = 0, slabs = 0;
+    for (let i = 0; i < s.count; i++) { maxStory = Math.max(maxStory, s.story[i]); if (s.kind[i] === 2) slabs++; }
+    expect(maxStory).toBe(2);
+    expect(slabs).toBeGreaterThan(5000);
   });
 });
 

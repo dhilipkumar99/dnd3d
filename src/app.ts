@@ -2,6 +2,7 @@ import { MapScene, uid, type Mode } from './scene/MapScene';
 import { AURA, KIND_INFO, type Allegiance, type FigureKind, type SizeClass, type TokenData } from './scene/tokens';
 import type { AnalyzeOptions } from './map/analyze';
 import { rle, store, unrle, type SceneFile } from './store';
+import { storyConfig, storyLabels, type StoryConfig } from './data/stories';
 
 interface MapInfo { id: string; title: string; w: number; h: number; src?: string }
 
@@ -23,6 +24,9 @@ export class App {
   private maps: MapInfo[] = [];
   private current: MapInfo | null = null;
   private wallOpts: AnalyzeOptions = {};
+  private storyCfg: StoryConfig = storyConfig('');
+  /** storey count the user picked for this map (undefined = the deduced default) */
+  private storyOverride?: number;
   private placeKind: FigureKind = 'hero';
   private toastTimer = 0;
   private saveTimer = 0;
@@ -34,12 +38,13 @@ export class App {
     this.syncViewInputs();
 
     this.scene.onSelect = (t) => this.showSelected(t);
-    this.scene.onTokensChanged = () => { this.renderRoster(); this.saveTokensSoon(); };
+    this.scene.onTokensChanged = () => { this.renderRoster(); this.renderStories(); this.saveTokensSoon(); };
     this.scene.onWallsChanged = () => this.saveWalls();
     this.scene.onPlace = (d) => {
       d.name = this.nextName(d.kind);
       this.scene.addToken(d);
     };
+    this.scene.onNoFloor = () => this.toast('No floor here on this storey. Paint one with the Upper floor brush, or pick a lower storey');
 
     this.buildPalette();
     this.wire();
@@ -73,10 +78,17 @@ export class App {
       this.wallOpts = saved?.opts ?? {};
       const longSide = Math.max(img.naturalWidth, img.naturalHeight);
       const w = Math.round(img.naturalWidth * (288 / longSide)), h = Math.round(img.naturalHeight * (288 / longSide));
-      const edits = saved && saved.w === w && saved.h === h ? unrle(saved.edits, w * h) : null;
-      this.scene.loadImage(img, edits, this.wallOpts);
+      const fits = saved && saved.w === w && saved.h === h;
+      const edits = fits ? unrle(saved.edits, w * h) : null;
+      const slab = fits && saved.slab ? unrle(saved.slab, w * h) : null;
+      this.storyCfg = storyConfig(m.src ? '' : m.id);
+      this.storyOverride = saved?.stories;
+      const stories = this.storyOverride ?? this.storyCfg.stories;
+      this.scene.loadImage(img, edits, slab, this.detectOpts(), { stories, openLargest: this.storyCfg.openLargest, heightScale: this.storyCfg.heightScale });
+      this.renderStories();
       this.scene.setTokens(store.tokens(m.id));
       this.renderRoster();
+      this.renderStories();
       this.syncWallInputs();
       if (!m.src) { store.saveLastMap(m.id); history.replaceState(null, '', `#map=${m.id}`); }
     } catch {
@@ -211,32 +223,42 @@ export class App {
 
     // walls
     this.segHandler('brushMode', (v) => { this.scene.brush.erase = v === 'erase'; }, 'brush');
+    this.segHandler('brushTarget', (v) => {
+      this.scene.brush.target = v as 'walls' | 'floor';
+      if (v === 'floor' && this.scene.stories < 2) this.toast('This map has one storey. Add one in the Stories panel first');
+      else if (v === 'floor' && this.scene.focus === 0) { this.scene.setFocus(1); this.renderStories(); }
+    }, 'target');
+
+    // stories
+    $('storyMinus').onclick = () => this.changeStories(-1);
+    $('storyPlus').onclick = () => this.changeStories(1);
+    $('hideAbove').onchange = (e) => { this.scene.setHideAbove((e.target as HTMLInputElement).checked); };
     $('brushSize').oninput = (e) => { this.scene.brush.radius = Number((e.target as HTMLInputElement).value); };
     let tolTimer = 0;
     $('wallTol').oninput = (e) => {
       this.wallOpts.wallTolerance = Number((e.target as HTMLInputElement).value);
       clearTimeout(tolTimer);
-      tolTimer = window.setTimeout(() => { this.scene.reanalyze(this.wallOpts); this.saveWalls(); }, 120);
+      tolTimer = window.setTimeout(() => { this.scene.reanalyze(this.detectOpts()); this.saveWalls(); }, 120);
     };
     $('polarity').onchange = (e) => {
       const v = (e.target as HTMLSelectElement).value;
       this.wallOpts.polarity = v ? (v as 'light' | 'dark') : undefined;
-      this.scene.reanalyze(this.wallOpts);
+      this.scene.reanalyze(this.detectOpts());
       this.saveWalls();
     };
     $('wallReset').onclick = () => {
       this.wallOpts = {};
       this.syncWallInputs();
-      this.scene.reanalyze(this.wallOpts);
+      this.scene.reanalyze(this.detectOpts());
       this.scene.resetWallEdits();
       this.toast('Walls reset to automatic detection');
     };
 
     // view
-    const view = (id: string, key: 'wallSquares' | 'figureScale' | 'relief') => {
+    const view = (id: string, key: 'storySquares' | 'opacity' | 'figureScale' | 'relief') => {
       $(id).oninput = (e) => { this.scene.setView({ [key]: Number((e.target as HTMLInputElement).value) }); store.saveView(this.scene.view); };
     };
-    view('wallH', 'wallSquares'); view('figScale', 'figureScale'); view('relief', 'relief');
+    view('storyH', 'storySquares'); view('opacity', 'opacity'); view('figScale', 'figureScale'); view('relief', 'relief');
     $('labels').onchange = (e) => { this.scene.setView({ labels: (e.target as HTMLInputElement).checked }); store.saveView(this.scene.view); };
     $('hiq').onchange = (e) => { this.scene.setView({ quality: (e.target as HTMLInputElement).checked ? 'high' : 'low' }); store.saveView(this.scene.view); };
 
@@ -279,6 +301,9 @@ export class App {
       case 'q': this.rotateSelected(Math.PI / 4); break;
       case 'r': this.rotateSelected(-Math.PI / 4); break;
       case 'd': this.duplicateSelected(); break;
+      case '[': case 'pagedown': this.scene.setFocus(this.scene.focus - 1); this.renderStories(); break;
+      case ']': case 'pageup': this.scene.setFocus(this.scene.focus + 1); this.renderStories(); break;
+      case '1': case '2': case '3': case '4': case '5': case '6': this.scene.setFocus(Number(e.key) - 1); this.renderStories(); break;
       case 'delete': case 'backspace': if (id) { this.scene.removeToken(id); e.preventDefault(); } break;
       case 'escape':
         if (!$('maps').hidden) $('maps').hidden = true;
@@ -325,7 +350,8 @@ export class App {
 
   private syncViewInputs() {
     const v = this.scene.view;
-    ($('wallH') as HTMLInputElement).value = String(v.wallSquares);
+    ($('storyH') as HTMLInputElement).value = String(v.storySquares);
+    ($('opacity') as HTMLInputElement).value = String(v.opacity);
     ($('figScale') as HTMLInputElement).value = String(v.figureScale);
     ($('relief') as HTMLInputElement).value = String(v.relief);
     ($('labels') as HTMLInputElement).checked = v.labels;
@@ -349,10 +375,51 @@ export class App {
     if (this.current) store.saveTokens(this.current.id, this.scene.tokenList());
   }
 
+  /** the user's detection settings plus the map's built-in clean-up regions */
+  private detectOpts(): AnalyzeOptions { return { ...this.wallOpts, clear: this.storyCfg.clear }; }
+
+  private wallState() {
+    const g = this.scene.gridSize!;
+    return {
+      edits: rle(this.scene.wallEdits), slab: rle(this.scene.floorEdits), stories: this.storyOverride,
+      opts: this.wallOpts, w: g.w, h: g.h,
+    };
+  }
+
+  private changeStories(d: number) {
+    const n = Math.max(1, Math.min(6, this.scene.stories + d));
+    if (n === this.scene.stories) return;
+    this.storyOverride = n === this.storyCfg.stories ? undefined : n;
+    this.scene.setStories(n);
+    this.renderStories();
+    this.saveWalls();
+    this.saveTokensSoon();
+  }
+
+  private renderStories() {
+    const n = this.scene.stories;
+    const labels = storyLabels(this.storyCfg, n);
+    const box = $('storyList');
+    box.innerHTML = '';
+    const counts = new Array(n).fill(0);
+    for (const t of this.scene.tokenList()) counts[Math.min(n - 1, t.level ?? 0)]++;
+    for (let k = n - 1; k >= 0; k--) {
+      const b = document.createElement('button');
+      b.className = 'story' + (k === this.scene.focus ? ' on' : k > this.scene.focus ? ' ghost' : '');
+      b.title = k === 0 ? 'Show the ground floor only' : `Show up to this storey; figures are placed here (${k + 1})`;
+      b.innerHTML = `<b>${k + 1}</b><span></span><span class="n">${counts[k] ? counts[k] + ' fig' : ''}</span>`;
+      (b.children[1] as HTMLElement).textContent = labels[k];
+      b.onclick = () => { this.scene.setFocus(k); this.renderStories(); };
+      box.appendChild(b);
+    }
+    $('storyCount').textContent = `${n} ${n === 1 ? 'storey' : 'storeys'}`;
+    $('storyWhy').textContent = this.storyOverride !== undefined ? 'Storey count set by you.' : this.storyCfg.why;
+  }
+
   private saveWalls() {
     const g = this.scene.gridSize;
     if (!this.current || !g) return;
-    store.saveWalls(this.current.id, { edits: rle(this.scene.wallEdits), opts: this.wallOpts, w: g.w, h: g.h });
+    store.saveWalls(this.current.id, this.wallState());
   }
 
   private exportScene() {
@@ -360,7 +427,7 @@ export class App {
     const g = this.scene.gridSize;
     const file: SceneFile = {
       app: 'dnd3d', version: 1, map: this.current.id, tokens: this.scene.tokenList(),
-      walls: g ? { edits: rle(this.scene.wallEdits), opts: this.wallOpts, w: g.w, h: g.h } : null,
+      walls: g ? this.wallState() : null,
     };
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));

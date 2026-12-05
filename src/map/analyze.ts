@@ -35,6 +35,8 @@ export interface AnalyzeOptions {
   wallFraction?: number;
   /** max colour distance (0..1.7) from the dominant wall colour; default 0.2 */
   materialTolerance?: number;
+  /** regions (fractions of width/height) where detected walls are dropped */
+  clear?: [number, number, number, number][];
   /** force light walls (drawn brighter than floor) or dark walls; default picks */
   polarity?: 'light' | 'dark';
 }
@@ -103,6 +105,9 @@ export function analyze(rgb: Uint8Array | Uint8ClampedArray, w: number, h: numbe
   let walls = keepLinear(close(pure, w, h, 1), w, h, minPx, minSpan);
   walls = keepLinear(walls, w, h, minPx, minSpan);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) walls[y * w + x] = 0;
+  for (const [ax, ay, bx, by] of opts.clear ?? []) {
+    for (let y = Math.floor(ay * h); y < Math.ceil(by * h); y++) for (let x = Math.floor(ax * w); x < Math.ceil(bx * w); x++) walls[y * w + x] = 0;
+  }
 
   // prop relief: compact high-contrast blobs (furniture, crates, statues)
   const mean = blur1(lum, w, h, Math.round(4 * s));
@@ -198,7 +203,7 @@ export function dilate(m: Mask, w: number, h: number, r: number): Mask {
 }
 export function close(m: Mask, w: number, h: number, r: number): Mask { return erode(dilate(m, w, h, r), w, h, r); }
 
-function flood(pass: Mask, w: number, h: number, seeds: number[]): Mask {
+export function flood(pass: Mask, w: number, h: number, seeds: number[]): Mask {
   const out = new Uint8Array(w * h);
   const stack: number[] = [];
   for (const s of seeds) if (pass[s] && !out[s]) { out[s] = 1; stack.push(s); }
@@ -214,7 +219,7 @@ function flood(pass: Mask, w: number, h: number, seeds: number[]): Mask {
 }
 
 /** label 4-connected components of m; returns labels (0 = none) and per-label pixel lists */
-function components(m: Mask, w: number, h: number) {
+export function components(m: Mask, w: number, h: number) {
   const lab = new Int32Array(w * h);
   const comps: number[][] = [[]];
   for (let s = 0; s < w * h; s++) {

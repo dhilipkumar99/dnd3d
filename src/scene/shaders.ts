@@ -1,67 +1,115 @@
 // GLSL for the particle buildings. Same family as brainiact / understandingfood:
 // round point sprites sized in world units, a twinkle, a scan band and a fly-in.
-// Here the sprites are opaque, shaded beads packed tightly so the building reads
-// as solid, with just enough grain and shimmer to stay particle-like.
+// The ground is opaque, shaded beads packed tightly; walls and upper floors are
+// the same beads drawn translucent, so every storey's rooms stay visible.
 
 export const mapVert = /* glsl */ `
   attribute vec3 color;
   attribute vec3 aStart;
-  attribute float aWall;   // -1 = floor/prop; 0..1 = height fraction up a wall; 1 = cap
   attribute float aRand;
   uniform float uTime;
   uniform float uIntro;
-  uniform float uWallH;
-  uniform float uWallLayers;
   uniform float uRelief;
   uniform float uSize;
   uniform float uPixelRatio;
   uniform float uScale;
   uniform float uScanZ;
-  uniform float uShimmer;
   varying vec3 vColor;
-  varying float vShade;
 
   void main() {
     vec3 p = position;
-    float isWall = step(0.0, aWall);
-    p.y = mix(position.y * uRelief, aWall * uWallH, isWall);
-    // a faint breathing jitter keeps the surface alive
-    p.y += uShimmer * 0.06 * sin(uTime * 1.3 + aRand * 40.0);
-
+    p.y = position.y * uRelief;
     float t = smoothstep(aRand * 0.6, aRand * 0.6 + 0.4, uIntro);
     t = t * t * (3.0 - 2.0 * t);
     p = mix(aStart, p, t);
-
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-
-    // walls: darker at the foot (ambient occlusion), brighter on the cap
-    float ao = mix(1.0, mix(0.5, 1.0, aWall), isWall);
-    float cap = step(0.999, aWall);
     float scan = exp(-pow((p.z - uScanZ) / 3.0, 2.0));
-    float tw = 0.94 + 0.06 * sin(uTime * 2.1 + aRand * 70.0);
-    vColor = color * ao * (1.0 + cap * 0.22) * tw;
-    vColor += vec3(0.35, 0.6, 1.0) * scan * 0.22;
-    vShade = isWall;
-
-    // vertical spacing between wall layers grows with wall height: widen to stay solid
-    float spacing = uWallH / uWallLayers;
-    float s = mix(uSize, max(uSize, spacing * 1.25), isWall * (1.0 - cap));
-    gl_PointSize = min(s * uPixelRatio * (uScale / -mv.z) * (0.85 + 0.3 * aRand), 48.0 * uPixelRatio);
+    float tw = 0.95 + 0.05 * sin(uTime * 2.1 + aRand * 70.0);
+    vColor = color * tw + vec3(0.35, 0.6, 1.0) * scan * 0.22;
+    gl_PointSize = min(uSize * uPixelRatio * (uScale / -mv.z) * (0.85 + 0.3 * aRand), 48.0 * uPixelRatio);
   }
 `;
 
 export const mapFrag = /* glsl */ `
   varying vec3 vColor;
-  varying float vShade;
   void main() {
     vec2 c = gl_PointCoord - 0.5;
     float d = length(c);
     if (d > 0.5) discard;
-    // bead shading: lit from the upper left, darker rim
     float rim = smoothstep(0.5, 0.2, d);
     float lit = 0.82 + 0.28 * clamp(-c.x - c.y, -0.5, 0.5);
     gl_FragColor = vec4(vColor * mix(0.62, 1.0, rim) * lit, 1.0);
+  }
+`;
+
+// Walls through every storey plus the upper floors. Translucent so rooms on every
+// level stay visible; storeys above the one in focus fade to a ghost.
+export const structVert = /* glsl */ `
+  attribute vec3 color;
+  attribute vec3 aStart;
+  attribute float aRand;
+  attribute float aStory;
+  attribute float aKind;   // 0 wall side, 1 wall cap / beam, 2 upper floor
+  uniform float uTime;
+  uniform float uIntro;
+  uniform float uStoryH;
+  uniform float uLayers;
+  uniform float uSize;
+  uniform float uSlabSize;
+  uniform float uPixelRatio;
+  uniform float uScale;
+  uniform float uScanZ;
+  uniform float uOpacity;
+  uniform float uSlabOpacity;
+  uniform float uFocus;
+  uniform float uGhost;
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vec3 p = position;
+    p.y = position.y * uStoryH;
+    float t = smoothstep(aRand * 0.6, aRand * 0.6 + 0.4, uIntro);
+    t = t * t * (3.0 - 2.0 * t);
+    p = mix(aStart, p, t);
+
+    float above = step(uFocus + 0.5, aStory);
+    float isCap = step(0.5, aKind) * (1.0 - step(1.5, aKind));
+    float isSlab = step(1.5, aKind);
+    float alpha = mix(uOpacity * mix(1.0, 1.6, isCap), uSlabOpacity, isSlab);
+    alpha *= mix(1.0, uGhost, above);
+    vAlpha = clamp(alpha, 0.0, 1.0);
+    if (vAlpha < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+
+    // darker at the foot of each storey, bright beam line at each floor level
+    float f = fract(position.y);
+    float ao = mix(mix(0.55, 1.0, smoothstep(0.0, 0.45, f)), 1.0, isSlab);
+    float scan = exp(-pow((p.z - uScanZ) / 3.0, 2.0));
+    float tw = 0.94 + 0.06 * sin(uTime * 2.1 + aRand * 70.0);
+    vColor = color * ao * (1.0 + isCap * 0.25) * tw;
+    vColor += vec3(0.35, 0.6, 1.0) * scan * 0.22;
+
+    float spacing = uStoryH / uLayers;
+    float s = mix(max(uSize, spacing * 1.25), uSize, isCap);
+    s = mix(s, uSlabSize, isSlab);
+    gl_PointSize = min(s * uPixelRatio * (uScale / -mv.z) * (0.85 + 0.3 * aRand), 48.0 * uPixelRatio);
+  }
+`;
+
+export const structFrag = /* glsl */ `
+  varying vec3 vColor;
+  varying float vAlpha;
+  void main() {
+    vec2 c = gl_PointCoord - 0.5;
+    float d = length(c);
+    if (d > 0.5) discard;
+    float rim = smoothstep(0.5, 0.2, d);
+    float lit = 0.82 + 0.28 * clamp(-c.x - c.y, -0.5, 0.5);
+    gl_FragColor = vec4(vColor * mix(0.62, 1.0, rim) * lit, vAlpha * smoothstep(0.5, 0.3, d));
   }
 `;
 
@@ -118,7 +166,7 @@ export const ringFrag = /* glsl */ `
     float fill = (1.0 - smoothstep(0.0, 0.62, r)) * 0.28;
     float outer = exp(-pow((r - 0.62) / 0.3, 2.0)) * 0.35;
     float sel = uSelected * exp(-pow((r - 0.9 + 0.05 * pulse) / 0.04, 2.0));
-    float a = (ring * (0.75 + 0.25 * pulse) + fill + outer) + sel;
+    float a = (ring * (0.9 + 0.3 * pulse) + fill + outer * 1.3) + sel;
     gl_FragColor = vec4(uColor * (1.0 + sel), a);
   }
 `;
@@ -143,7 +191,7 @@ export const columnFrag = /* glsl */ `
   void main() {
     float fade = pow(1.0 - vH, 2.2);
     float flicker = 0.8 + 0.2 * sin(uTime * 4.0 + vH * 12.0);
-    gl_FragColor = vec4(uColor, fade * (0.12 + 0.45 * vEdge) * flicker);
+    gl_FragColor = vec4(uColor, fade * (0.16 + 0.55 * vEdge) * flicker);
   }
 `;
 

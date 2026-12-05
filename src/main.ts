@@ -4,4 +4,6 @@ import '@fontsource/inter/600.css';
 import './styles.css';
 import { App } from './app';
 
-void new App().start();
+const app = new App();
+if (import.meta.env.DEV) (window as unknown as { app: App }).app = app;
+void app.start();

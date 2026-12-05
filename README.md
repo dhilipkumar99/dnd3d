@@ -3,8 +3,9 @@
 **Live:** https://dhilipkumar99.github.io/dnd3d/
 
 Particle-rendered 3D battle maps, built automatically from top-down floor plans. Walls
-rise as dense columns of shaded particles: solid enough to read as a building, grainy
-enough to stay holographic. You can place small figures on the board and drag them
+rise as dense columns of shaded particles, and buildings that would plausibly have
+upper floors get them. Walls and upper floors are translucent so you can see into the
+rooms on every storey. You can place small figures on the board and drag them
 around. Enemies glow with a **red aura**, friendlies with a **blue** one, and neutrals with gold.
 
 The renderer comes from the same family as
@@ -21,7 +22,9 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Place figures | Pick Fighter, Caster, NPC, Monster, Beast or Undead, choose a side and size, then click the board |
 | Move a figure | Drag it (it lifts off its base while held) |
 | Edit a figure | Click it: rename it, change its side, size or paint, turn it (**Q**/**R**), copy it (**D**) or remove it (**Del**) |
-| Fix walls | **W** opens the wall brush: drag to add, Shift-drag or choose Erase to remove. *Detection* and *Walls are* re-run the detector |
+| Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
+| See through | *Wall opacity* (View) sets how translucent walls and upper floors are; 1 makes them solid. *Story height* sets the height of each level |
+| Fix walls & floors | **W** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. *Detection* and *Walls are* re-run the detector |
 | Cameras | **H** angled, **T** top-down, **E** eye level on the selected figure, Spin |
 | Share a scene | Export / Import writes or reads a `.dnd3d.json` file with the figures and wall edits |
 
@@ -37,13 +40,26 @@ There's no hand tracing. `src/map/analyze.ts` reads each image at 288 cells on t
 4. Only **long, sparse components** count as walls, and the light or dark polarity with more wall-like structure wins. Pixels far from the map's dominant wall colour are dropped.
 5. Small high-contrast blobs (furniture, crates, statues) get a low **relief**.
 
-`src/map/build.ts` turns the grid into about 0.5M particles: a floor of 2×2 particles per
-cell coloured from the art, wall columns (the shader stretches them to the wall-height
-slider) with darker feet and brighter caps, and a slab skirt around the board.
+### Stories
+
+A top-down plan only shows one level, so upper floors are *deduced*:
+
+- `src/data/stories.ts` gives each of the 57 buildings a storey count, a name per level and a one-line reason. For example: tavern → common room plus guest rooms; keep → great hall, lord's chambers, battlements; wizard tower → five levels; crypts, caves and open-air sites stay at one. Tall single volumes (church nave, bathhouse vaults, forges) get taller storeys instead.
+- `src/map/stories.ts` finds the building footprint by closing gaps in the detected walls (doorways and broken runs, widening the closing until the footprint covers a sensible share of the building) and filling what they enclose. Every upper storey gets a floor over that footprint. The largest rooms stay open for buildings with a courtyard, atrium, nave or great hall (caravanserai, monastery, keep, library, theater…).
+- Walls inside the footprint are load-bearing and rise through every storey. Garden walls and stray detections stay one storey high. Upper floors are drawn as timber planks toned from the building's own floors, with each room slightly tinted.
+
+### Particles
+
+`src/map/build.ts` makes two layers:
+
+- An opaque ground: 2×2 particles per cell coloured from the art, plus prop relief and a slab skirt.
+- A translucent structure: wall columns through every storey, with darker feet and a beam line at each floor, plus the upper floors. Heights are stored in storey units, so the *Story height* slider never needs a rebuild. The shader fades the storeys above the one in view.
 
 Detection is heuristic. It's strong on drawn architecture (bathhouse, bank, guild,
-library, monastery, palace, prison) and looser on organic maps (treehouse, sky dock,
-galleon). For those, the wall brush is the intended fix.
+library, monastery, palace, prison, keep) and looser on organic maps (treehouse, sky
+dock, galleon). Footprints are rough where walls are very broken (villa, prison). The
+brush (walls and upper floors) is the intended fix. Per-map clean-up regions can also be
+listed in `src/data/stories.ts` (`clear`), as the tavern's common room is.
 
 ## Develop
 

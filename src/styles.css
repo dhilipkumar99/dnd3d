@@ -146,3 +146,20 @@ button.danger { color: #ff8a8a; }
   .brand { min-width: 0; }
   .modes button { padding: 7px 9px; }
 }
+
+/* ── stories ── */
+.stories { display: flex; flex-direction: column; gap: 4px; }
+.story {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; cursor: pointer;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--line-2); border-radius: 7px; padding: 6px 9px; font-size: 12.5px; color: var(--muted);
+}
+.story b { font-family: 'Cinzel', serif; color: var(--gold); width: 16px; font-size: 12px; }
+.story:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+.story.on { color: var(--text); border-color: var(--gold); background: rgba(217,168,78,0.1); }
+.story.ghost { opacity: 0.45; }
+.story .n { margin-left: auto; font-size: 11px; color: var(--muted); }
+.stepper { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin-right: auto; }
+.stepper button { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line-2); background: rgba(255,255,255,0.05); cursor: pointer; }
+.stepper button:hover { border-color: var(--gold); }
+#brushTarget button.on { border-color: var(--gold); }
+.label[data-hidden="1"] { display: none !important; }

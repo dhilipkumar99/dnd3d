@@ -57,7 +57,21 @@
             </select>
           </label>
         </div>
-        <p class="hint" id="placeHint">Pick a figure, then click the map to place it. Drag figures to move them.</p>
+        <p class="hint" id="placeHint">Pick a figure, then click the map. Figures go on the storey in view. Drag to move them.</p>
+      </section>
+
+      <section id="secStories">
+        <h3>Stories</h3>
+        <div class="stories" id="storyList"></div>
+        <div class="row">
+          <div class="stepper">
+            <button id="storyMinus" title="Remove a storey">−</button>
+            <span id="storyCount">1 storey</span>
+            <button id="storyPlus" title="Add a storey">+</button>
+          </div>
+          <label class="check" title="Hide storeys above the one in view instead of ghosting them"><input id="hideAbove" type="checkbox" /> Hide above</label>
+        </div>
+        <p class="hint" id="storyWhy"></p>
       </section>
 
       <section id="secSelected" hidden>
@@ -86,9 +100,13 @@
       </section>
 
       <section id="secWalls" hidden>
-        <h3>Wall brush</h3>
+        <h3>Brush</h3>
+        <div class="seg" id="brushTarget">
+          <button data-target="walls" class="on">Walls</button>
+          <button data-target="floor">Upper floor</button>
+        </div>
         <div class="seg" id="brushMode">
-          <button data-brush="add" class="on">Add wall</button>
+          <button data-brush="add" class="on">Add</button>
           <button data-brush="erase">Erase</button>
         </div>
         <label class="slider">Brush <input id="brushSize" type="range" min="0" max="8" value="3" /></label>
@@ -99,7 +117,7 @@
           </label>
           <button id="wallReset" class="danger">Reset edits</button>
         </div>
-        <p class="hint">Drag to paint. Hold Shift to erase. Right-drag orbits. Edits are saved per map.</p>
+        <p class="hint">Drag to paint. Hold Shift to erase. Right-drag orbits. <b>Upper floor</b> paints the floors of every storey above the ground. Edits are saved per map.</p>
       </section>
 
       <section id="secRoster">
@@ -114,7 +132,8 @@
 
       <section id="secView">
         <h3>View</h3>
-        <label class="slider">Wall height <input id="wallH" type="range" min="0.1" max="3" step="0.05" value="1.15" /></label>
+        <label class="slider">Story height <input id="storyH" type="range" min="1" max="4.5" step="0.05" value="2.4" /></label>
+        <label class="slider">Wall opacity <input id="opacity" type="range" min="0.06" max="1" step="0.01" value="0.24" /></label>
         <label class="slider">Figure scale <input id="figScale" type="range" min="0.5" max="2.5" step="0.05" value="1.35" /></label>
         <label class="slider">Prop relief <input id="relief" type="range" min="0" max="2.5" step="0.05" value="1" /></label>
         <div class="row">
