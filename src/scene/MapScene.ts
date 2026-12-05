@@ -82,7 +82,7 @@ export class MapScene {
   mode: Mode = 'select';
   brush = { radius: 3, erase: false, target: 'walls' as 'walls' | 'floor' };
   placeTemplate: Omit<TokenData, 'id' | 'x' | 'z' | 'rot' | 'name'> & { name?: string } = {
-    kind: 'hero', allegiance: 'friendly', size: 'medium', color: '#c9d3e0',
+    allegiance: 'friendly', size: 'medium',
   };
   view: ViewSettings = { storySquares: 2.4, opacity: 0.1, quality: 'high', labels: true, figureScale: 1.35, relief: 1 };
 
@@ -570,8 +570,8 @@ export class MapScene {
       if (p && this.onBoard(p)) {
         if (level > 0 && !this.slabAt(p)) { this.onNoFloor?.(); return; }
         const d: TokenData = {
-          id: uid(), name: this.placeTemplate.name ?? 'Figure', kind: this.placeTemplate.kind,
-          allegiance: this.placeTemplate.allegiance, size: this.placeTemplate.size, color: this.placeTemplate.color,
+          id: uid(), name: this.placeTemplate.name ?? 'Figure',
+          allegiance: this.placeTemplate.allegiance, size: this.placeTemplate.size,
           x: p.x, z: p.z, rot: Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z), level,
         };
         this.onPlace?.(d);

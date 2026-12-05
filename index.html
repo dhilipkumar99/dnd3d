@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Particle-rendered 3D battle maps from top-down floor plans, with placeable heroes, NPCs and enemies." />
+  <meta name="description" content="Particle-rendered 3D battle maps from top-down floor plans, with placeable spectral allies and enemies." />
   <title>DND3D · Particle Battle Maps</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 29 9.5v13L16 30 3 22.5v-13z' fill='%23d9a84e'/><path d='M16 8l7 4v8l-7 4-7-4v-8z' fill='%2305070c'/></svg>" />
 </head>
@@ -44,11 +44,6 @@
       <section id="secFigures">
         <h3>Figures</h3>
         <div class="kinds" id="kinds"></div>
-        <div class="seg" id="placeSide">
-          <button data-side="friendly" class="friendly">Friendly</button>
-          <button data-side="enemy" class="enemy">Enemy</button>
-          <button data-side="neutral" class="neutral">Neutral</button>
-        </div>
         <div class="row">
           <label>Size
             <select id="placeSize">
@@ -57,7 +52,7 @@
             </select>
           </label>
         </div>
-        <p class="hint" id="placeHint">Pick a figure, then click the map. Figures go on the storey in view. Drag to move them.</p>
+        <p class="hint" id="placeHint">Pick Friendly (F) or Enemy (X), then click the map. Figures go on the storey in view. Drag to move them.</p>
       </section>
 
       <section id="secStories">
@@ -80,7 +75,6 @@
         <div class="seg" id="selSide">
           <button data-side="friendly" class="friendly">Friendly</button>
           <button data-side="enemy" class="enemy">Enemy</button>
-          <button data-side="neutral" class="neutral">Neutral</button>
         </div>
         <div class="row">
           <label>Size
@@ -89,7 +83,6 @@
               <option value="medium">Medium</option><option value="large">Large</option><option value="huge">Huge</option>
             </select>
           </label>
-          <label>Paint <input id="selColor" type="color" /></label>
         </div>
         <div class="row btns">
           <button id="selRotL" title="Turn left (Q)">⟲</button>

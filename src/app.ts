@@ -1,5 +1,5 @@
 import { MapScene, uid, type Mode } from './scene/MapScene';
-import { AURA, KIND_INFO, type Allegiance, type FigureKind, type SizeClass, type TokenData } from './scene/tokens';
+import { AURA, SIDE_LABEL, type Allegiance, type SizeClass, type TokenData } from './scene/tokens';
 import type { AnalyzeOptions } from './map/analyze';
 import { rle, store, unrle, type SceneFile } from './store';
 import { storyConfig, storyLabels, type StoryConfig } from './data/stories';
@@ -10,14 +10,10 @@ interface MapInfo { id: string; title: string; w: number; h: number; src?: strin
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = import.meta.env.BASE_URL;
 
-// tiny silhouettes for the palette
-const ICONS: Record<FigureKind, string> = {
-  hero: '<path d="M16 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm-4 8h8l1 9h-2v7h-6v-7h-2Zm11-6 1 1-3 9-1-1Z"/>',
-  caster: '<path d="M16 2l4 7h-8Zm0 8a2.6 2.6 0 1 1 0 5.2A2.6 2.6 0 0 1 16 10Zm-3 6h6l3 12H10Zm11-11h1.4v23H24Z"/>',
-  npc: '<path d="M10 9h12v1.6H10Zm3-3h6v3h-6Zm3 5.5a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4ZM12 18h8l2 10H10Z"/>',
-  monster: '<path d="M11 5l3 4h4l3-4v6a4 4 0 0 1-10 0Zm-3 9 8 2 8-2 1 6-4 1v7h-3v-5h-4v5h-3v-7l-4-1Z"/>',
-  beast: '<path d="M5 14h14c3 0 5-3 8-3v4l-3 2v9h-3v-6H11v6H8v-7l-3-2Z"/>',
-  undead: '<path d="M16 4a4 4 0 0 1 4 4v3h-8V8a4 4 0 0 1 4-4Zm-2 4v2h1V8Zm3 0v2h1V8Zm-4 5h6v2h-6Zm0 3h6v2h-6Zm1 3h4l1 9h-2l-1-6-1 6h-2Z"/>',
+// palette silhouettes: a knight with sword and shield, a horned brute with an axe
+const ICONS: Record<Allegiance, string> = {
+  friendly: '<path d="M16 3.5a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4ZM11.5 11h9l1.2 8.5h-2.2V29h-2.6v-7h-1.8v7h-2.6v-9.5H10.3Zm12.2-5.6 1.3.6-3.4 10.5-1.3-.5ZM6 12.5h4.6v6.5L8.3 21 6 19Z"/>',
+  enemy: '<path d="M10 3l3.2 4.2h5.6L22 3l.6 5.2-2.2 2.6a4.4 4.4 0 0 1-8.8 0L9.4 8.2ZM8.5 12.5l7.5 1.6 7.5-1.6 2 7.5-3.5 1.2V29h-3.3v-6h-5.4v6H10v-7.8L6.5 20Zm18-7.5 1.6.4-1.4 10.6h2.6l-1 3.4h-2.8Z"/>',
 };
 
 export class App {
@@ -28,7 +24,7 @@ export class App {
   private storyCfg: StoryConfig = storyConfig('');
   /** storey count the user picked for this map (undefined = the deduced default) */
   private storyOverride?: number;
-  private placeKind: FigureKind = 'hero';
+  private placeSide: Allegiance = 'friendly';
   private toastTimer = 0;
   private saveTimer = 0;
 
@@ -42,7 +38,7 @@ export class App {
     this.scene.onTokensChanged = () => { this.renderRoster(); this.renderStories(); this.saveTokensSoon(); };
     this.scene.onWallsChanged = () => this.saveWalls();
     this.scene.onPlace = (d) => {
-      d.name = this.nextName(d.kind);
+      d.name = this.nextName(d.allegiance);
       this.scene.addToken(d);
     };
     this.scene.onNoFloor = () => this.toast('No floor here on this storey. Paint one with the Upper floor brush, or pick a lower storey');
@@ -120,30 +116,26 @@ export class App {
 
   private buildPalette() {
     const box = $('kinds');
-    (Object.keys(KIND_INFO) as FigureKind[]).forEach((k) => {
-      const info = KIND_INFO[k];
+    (['friendly', 'enemy'] as Allegiance[]).forEach((k) => {
       const b = document.createElement('button');
-      b.className = 'kind';
+      b.className = `kind ${k}`;
       b.dataset.kind = k;
-      b.title = `Place a ${info.label.toLowerCase()}`;
-      b.innerHTML = `<svg viewBox="0 0 32 32" fill="${AURA[info.allegiance]}">${ICONS[k]}</svg>${info.label}`;
+      b.title = k === 'friendly' ? 'Place an ally' : 'Place an enemy';
+      b.innerHTML = `<svg viewBox="0 0 32 32" fill="${AURA[k]}">${ICONS[k]}</svg>${k === 'friendly' ? 'Friendly' : 'Enemy'}`;
       b.onclick = () => this.pickKind(k);
       box.appendChild(b);
     });
   }
 
-  private pickKind(k: FigureKind) {
-    this.placeKind = k;
-    const info = KIND_INFO[k];
-    this.scene.placeTemplate = { kind: k, allegiance: info.allegiance, size: info.size, color: info.color };
+  private pickKind(k: Allegiance) {
+    this.placeSide = k;
+    this.scene.placeTemplate.allegiance = k;
     document.querySelectorAll('.kind').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.kind === k));
-    this.setSeg('placeSide', info.allegiance);
-    ($('placeSize') as HTMLSelectElement).value = info.size;
     this.setMode('place');
   }
 
-  private nextName(kind: FigureKind) {
-    const base = KIND_INFO[kind].label;
+  private nextName(side: Allegiance) {
+    const base = SIDE_LABEL[side];
     const used = new Set(this.scene.tokenList().map((t) => t.name));
     for (let i = 1; ; i++) if (!used.has(`${base} ${i}`)) return `${base} ${i}`;
   }
@@ -153,7 +145,6 @@ export class App {
     if (t) {
       ($('selName') as HTMLInputElement).value = t.name;
       ($('selSize') as HTMLSelectElement).value = t.size;
-      ($('selColor') as HTMLInputElement).value = t.color;
       this.setSeg('selSide', t.allegiance);
     }
     this.renderRoster();
@@ -171,7 +162,7 @@ export class App {
       ul.appendChild(li);
       return;
     }
-    const order: Allegiance[] = ['friendly', 'neutral', 'enemy'];
+    const order: Allegiance[] = ['friendly', 'enemy'];
     list.sort((a, b) => order.indexOf(a.allegiance) - order.indexOf(b.allegiance) || a.name.localeCompare(b.name));
     for (const t of list) {
       const li = document.createElement('li');
@@ -209,7 +200,6 @@ export class App {
     $('camSpin').onclick = () => { spin = !spin; this.scene.setAutoRotate(spin); $('camSpin').classList.toggle('on', spin); };
 
     // placement template
-    this.segHandler('placeSide', (v) => { this.scene.placeTemplate.allegiance = v as Allegiance; });
     $('placeSize').onchange = (e) => { this.scene.placeTemplate.size = (e.target as HTMLSelectElement).value as SizeClass; };
 
     // selected token
@@ -217,7 +207,6 @@ export class App {
     $('selName').oninput = (e) => { const id = sel(); if (id) this.scene.updateToken(id, { name: (e.target as HTMLInputElement).value }); };
     this.segHandler('selSide', (v) => { const id = sel(); if (id) this.scene.updateToken(id, { allegiance: v as Allegiance }); });
     $('selSize').onchange = (e) => { const id = sel(); if (id) this.scene.updateToken(id, { size: (e.target as HTMLSelectElement).value as SizeClass }); };
-    $('selColor').oninput = (e) => { const id = sel(); if (id) this.scene.updateToken(id, { color: (e.target as HTMLInputElement).value }); };
     $('selRotL').onclick = () => this.rotateSelected(Math.PI / 4);
     $('selRotR').onclick = () => this.rotateSelected(-Math.PI / 4);
     $('selDup').onclick = () => this.duplicateSelected();
@@ -294,7 +283,9 @@ export class App {
     const id = this.scene.selectedId;
     switch (e.key.toLowerCase()) {
       case 'v': this.setMode('select'); break;
-      case 'p': this.pickKind(this.placeKind); break;
+      case 'p': this.pickKind(this.placeSide); break;
+      case 'f': this.pickKind('friendly'); break;
+      case 'x': this.pickKind('enemy'); break;
       case 'w': this.setMode('walls'); break;
       case 'm': $('mapsToggle').click(); break;
       case 'h': this.scene.home(); break;
@@ -320,10 +311,10 @@ export class App {
     document.querySelectorAll<HTMLButtonElement>('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
     $('secWalls').hidden = m !== 'walls';
     if (m !== 'place') document.querySelectorAll('.kind').forEach((b) => b.classList.remove('on'));
-    else document.querySelectorAll('.kind').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.kind === this.placeKind));
+    else document.querySelectorAll('.kind').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.kind === this.placeSide));
     $('placeHint').textContent = m === 'place'
       ? 'Click the map to place. Press Esc or V when done.'
-      : 'Pick a figure, then click the map to place it. Drag figures to move them.';
+      : 'Pick Friendly (F) or Enemy (X), then click the map. Drag figures to move them.';
   }
 
   private rotateSelected(a: number) {
@@ -337,7 +328,7 @@ export class App {
     const t = this.scene.tokenList().find((x) => x.id === id);
     if (!t) return;
     const off = this.scene.square * 1.1;
-    this.scene.addToken({ ...t, id: uid(), name: this.nextName(t.kind), x: t.x + off, z: t.z });
+    this.scene.addToken({ ...t, id: uid(), name: this.nextName(t.allegiance), x: t.x + off, z: t.z });
   }
 
   private setSeg(id: string, v: string, attr = 'side') {

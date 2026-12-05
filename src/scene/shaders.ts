@@ -222,3 +222,38 @@ export const motesVert = /* glsl */ `
     gl_PointSize = (0.25 + 0.3 * aRand) * uPixelRatio * (uScale / -mv.z);
   }
 `;
+
+// Spectral figures: the same point sprites and ghostly wash as the walls, tinted by
+// side. Faces turned to the camera are faint, silhouettes glow, like the wall tops.
+export const figureVert = /* glsl */ `
+  attribute float aRand;
+  attribute float aShade;
+  attribute float aGlow;
+  attribute float aLayer;
+  uniform vec3 uColor;
+  uniform float uTime;
+  uniform float uSize;
+  uniform float uAlpha;
+  uniform float uSelected;
+  uniform float uPixelRatio;
+  uniform float uScale;
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    vec3 n = normalize(normalMatrix * normal);
+    float facing = abs(dot(n, normalize(-mv.xyz)));
+    float rim = pow(1.0 - facing, 1.6);
+    // a slow shimmer that climbs the body
+    float wave = 0.5 + 0.5 * sin(position.y * 26.0 - uTime * 2.4 + aRand * 1.5);
+    vec3 base = mix(uColor, vec3(1.0), 0.06) * (0.45 + 0.75 * aShade);
+    vec3 pale = mix(uColor, vec3(1.0), 0.3);
+    vColor = mix(base, pale * 1.35, rim) * (0.9 + 0.2 * wave) * (1.0 + 0.35 * uSelected);
+    float a = uAlpha * mix(0.3, 1.0, rim) * mix(1.0, 0.55, aLayer) * (0.85 + 0.3 * wave);
+    vColor = mix(vColor, vec3(1.0, 0.92, 0.85) + uColor, aGlow);
+    vAlpha = clamp(mix(a, 1.0, aGlow), 0.0, 1.0);
+    gl_PointSize = min(uSize * mix(1.0, 1.6, aGlow) * uPixelRatio * (uScale / -mv.z) * (0.85 + 0.3 * aRand), 40.0 * uPixelRatio);
+  }
+`;

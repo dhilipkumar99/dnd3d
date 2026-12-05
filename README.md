@@ -6,7 +6,9 @@ Particle-rendered 3D battle maps, built automatically from top-down floor plans.
 rise as dense columns of shaded particles, and buildings that would plausibly have
 upper floors get them. Walls and upper floors are translucent so you can see into the
 rooms on every storey. You can place small figures on the board and drag them
-around. Enemies glow with a **red aura**, friendlies with a **blue** one, and neutrals with gold.
+around. There is one figure per side, a spectral particle humanoid in the same ghostly
+material as the walls: allies are a **blue** armoured knight (sword, shield, cloak) and
+enemies a **red** horned brute with a great axe, each standing in an aura of its colour.
 
 The renderer comes from the same family as
 [brainiact](https://github.com/dhilipkumar99/brainiact) and
@@ -19,9 +21,9 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | --- | --- |
 | Pick a map | Click the title (top left) or press **M**. 57 maps ship with the site, or upload your own image |
 | Orbit / pan / zoom | Left-drag / right-drag / scroll |
-| Place figures | Pick Fighter, Caster, NPC, Monster, Beast or Undead, choose a side and size, then click the board |
+| Place figures | Pick **Friendly** (**F**) or **Enemy** (**X**), choose a size, then click the board |
 | Move a figure | Drag it (it lifts off its base while held) |
-| Edit a figure | Click it: rename it, change its side, size or paint, turn it (**Q**/**R**), copy it (**D**) or remove it (**Del**) |
+| Edit a figure | Click it: rename it, change its side or size, turn it (**Q**/**R**), copy it (**D**) or remove it (**Del**) |
 | Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
 | See through | *Wall opacity* (View) sets how ghostly walls and upper floors are. The default is see-through, and 1 makes them solid with true colours. *Story height* sets the height of each level |
 | Fix walls & floors | **W** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |
@@ -54,6 +56,16 @@ A top-down plan only shows one level, so upper floors are *deduced*:
 
 - An opaque ground: 2×2 particles per cell coloured from the art, plus prop relief and a slab skirt.
 - A ghostly structure: wall columns through every storey, plus the upper floors. Wall faces are faint and washed toward a pale spectral blue. Wall tops and floor lines glow as crisp outlines, so every room stays readable through the walls. Heights are stored in storey units, so the *Story height* slider never needs a rebuild. The shader fades the storeys above the one in view.
+
+### Figures
+
+`src/scene/humanoid.ts` models each figure as an anatomical signed-distance field:
+skull, jaw, nose, ears, neck, trapezius, chest and pectorals, abdomen, pelvis, glutes,
+deltoids, biceps, forearms, hands, quadriceps, kneecaps, calves and feet, smoothly
+blended, plus armour and weapons. About 7,000 particles are scattered evenly over its
+surface (with an inset second shell for thickness) and drawn with the walls' point
+sprites. Faces turned toward the camera are faint and silhouettes glow, so a figure
+reads as a ghost you can see the room through. Each model is sampled once and shared.
 
 ### Walls
 
