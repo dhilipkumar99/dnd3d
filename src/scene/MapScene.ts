@@ -1,0 +1,600 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { analyze, type AnalyzeOptions, type MapGrid } from '../map/analyze';
+import { buildParticles } from '../map/build';
+import { dustVert, glowFrag, mapFrag, mapVert, ringFrag, ringVert } from './shaders';
+import { AURA, Token, type Allegiance, type TokenData } from './tokens';
+
+export type Mode = 'select' | 'place' | 'walls';
+
+/** cells on the long side of the analysis grid */
+export const GRID_LONG = 288;
+const WALL_LAYERS = 12;
+
+export interface ViewSettings {
+  /** wall height in grid squares */
+  wallSquares: number;
+  quality: 'high' | 'low';
+  labels: boolean;
+  /** figure size multiplier */
+  figureScale: number;
+  relief: number;
+}
+
+export class MapScene {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly controls: OrbitControls;
+  private composer: EffectComposer;
+  private clock = new THREE.Clock();
+  private shared = { uTime: { value: 0 }, uPixelRatio: { value: 1 }, uScale: { value: 800 } };
+
+  private grid?: MapGrid;
+  private color2?: Uint8ClampedArray;
+  private rgb1?: Uint8Array;
+  private edits: Uint8Array = new Uint8Array(0);
+  private walls: Uint8Array = new Uint8Array(0);
+  private points?: THREE.Points;
+  private mapMat: THREE.ShaderMaterial;
+  private dust?: THREE.Points;
+  private dustMat: THREE.ShaderMaterial;
+  private introStart = -1;
+  private span = 300;
+  /** grid cells per 5 ft square */
+  square = 9;
+
+  private tokens = new Map<string, Token>();
+  private selected: Token | null = null;
+  private drag: { token: Token; offset: THREE.Vector3; moved: boolean } | null = null;
+  private painting = false;
+  private paintValue = 1;
+  private down: { x: number; y: number; button: number } | null = null;
+  private raycaster = new THREE.Raycaster();
+  private ndc = new THREE.Vector2();
+  private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private cursor: THREE.Mesh;
+  private cursorMat: THREE.ShaderMaterial;
+  private labelLayer: HTMLElement;
+  private labels = new Map<string, HTMLElement>();
+  private rebuildPending = false;
+  private lastRebuild = 0;
+  private camAnim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; t: number } | null = null;
+
+  mode: Mode = 'select';
+  brush = { radius: 3, erase: false };
+  placeTemplate: Omit<TokenData, 'id' | 'x' | 'z' | 'rot' | 'name'> & { name?: string } = {
+    kind: 'hero', allegiance: 'friendly', size: 'medium', color: '#c9d3e0',
+  };
+  view: ViewSettings = { wallSquares: 1.15, quality: 'high', labels: true, figureScale: 1.35, relief: 1 };
+
+  onSelect?: (t: TokenData | null) => void;
+  onTokensChanged?: () => void;
+  onWallsChanged?: (edits: Uint8Array) => void;
+  onPlace?: (t: TokenData) => void;
+
+  constructor(private host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setClearColor(0x010103, 1);
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    host.appendChild(this.renderer.domElement);
+    this.shared.uPixelRatio.value = this.renderer.getPixelRatio();
+
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 6000);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.maxPolarAngle = Math.PI * 0.47;
+    this.controls.screenSpacePanning = false;
+    this.controls.autoRotateSpeed = 0.5;
+    this.controls.addEventListener('start', () => { this.camAnim = null; });
+
+    this.scene.fog = new THREE.FogExp2(0x010103, 0.0009);
+    this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2018, 1.6));
+    const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
+    sun.position.set(-1, 2, 1.2);
+    this.scene.add(sun);
+
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.5, 0.82));
+    this.composer.addPass(new OutputPass());
+
+    this.mapMat = new THREE.ShaderMaterial({
+      vertexShader: mapVert,
+      fragmentShader: mapFrag,
+      uniforms: {
+        uTime: this.shared.uTime, uPixelRatio: this.shared.uPixelRatio, uScale: this.shared.uScale,
+        uIntro: { value: 0 }, uWallH: { value: 14 }, uWallLayers: { value: WALL_LAYERS },
+        uRelief: { value: 1 }, uSize: { value: 0.78 }, uScanZ: { value: -999 }, uShimmer: { value: 1 },
+      },
+    });
+    this.dustMat = new THREE.ShaderMaterial({
+      vertexShader: dustVert, fragmentShader: glowFrag, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: this.shared.uTime, uPixelRatio: this.shared.uPixelRatio, uScale: this.shared.uScale,
+        uWallH: this.mapMat.uniforms.uWallH, uColor: { value: new THREE.Color('#ffd9a0') },
+      },
+    });
+
+    this.cursorMat = new THREE.ShaderMaterial({
+      vertexShader: ringVert, fragmentShader: ringFrag, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uColor: { value: new THREE.Color('#ffffff') }, uTime: this.shared.uTime, uSelected: { value: 0 } },
+    });
+    this.cursor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.cursorMat);
+    this.cursor.rotation.x = -Math.PI / 2;
+    this.cursor.visible = false;
+    this.cursor.renderOrder = 5;
+    this.scene.add(this.cursor);
+
+    this.labelLayer = document.createElement('div');
+    this.labelLayer.className = 'labels';
+    host.appendChild(this.labelLayer);
+
+    const el = this.renderer.domElement;
+    el.addEventListener('pointerdown', (e) => this.pointerDown(e));
+    el.addEventListener('pointermove', (e) => this.pointerMove(e));
+    el.addEventListener('pointerup', (e) => this.pointerUp(e));
+    el.addEventListener('pointerleave', () => { this.cursor.visible = false; });
+    el.addEventListener('dblclick', (e) => {
+      const t = this.pickToken(e);
+      if (t) this.focusOn(new THREE.Vector3(t.data.x, 0, t.data.z));
+    });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    new ResizeObserver(() => this.resize()).observe(host);
+    this.resize();
+    this.renderer.setAnimationLoop(() => this.tick());
+  }
+
+  // ───────────────────────────── map ─────────────────────────────
+
+  /** Analyse the image and build the particle board. */
+  loadImage(img: HTMLImageElement, edits: Uint8Array | null, opts: AnalyzeOptions = {}) {
+    const long = Math.max(img.naturalWidth, img.naturalHeight);
+    const k = GRID_LONG / long;
+    const w = Math.max(8, Math.round(img.naturalWidth * k));
+    const h = Math.max(8, Math.round(img.naturalHeight * k));
+    const rgba = sample(img, w, h);
+    const rgb = new Uint8Array(w * h * 3);
+    for (let i = 0; i < w * h; i++) { rgb[i * 3] = rgba[i * 4]; rgb[i * 3 + 1] = rgba[i * 4 + 1]; rgb[i * 3 + 2] = rgba[i * 4 + 2]; }
+    this.rgb1 = rgb;
+    const c2 = sample(img, w * 2, h * 2);
+    const c2rgb = new Uint8ClampedArray(w * h * 12);
+    for (let i = 0; i < w * h * 4; i++) { c2rgb[i * 3] = c2[i * 4]; c2rgb[i * 3 + 1] = c2[i * 4 + 1]; c2rgb[i * 3 + 2] = c2[i * 4 + 2]; }
+    this.color2 = c2rgb;
+    this.grid = analyze(rgb, w, h, opts);
+    this.edits = edits && edits.length === w * h ? edits : new Uint8Array(w * h);
+    this.span = Math.max(w, h);
+    this.square = Math.min(w, h) / 24;
+    this.applyWallHeight();
+    this.composeWalls();
+    this.rebuild(true);
+    this.home(false);
+  }
+
+  /** re-run wall detection with new options, keeping the user's edits */
+  reanalyze(opts: AnalyzeOptions) {
+    if (!this.rgb1 || !this.grid) return;
+    this.grid = analyze(this.rgb1, this.grid.w, this.grid.h, opts);
+    this.composeWalls();
+    this.rebuild(false);
+  }
+
+  get gridSize() { return this.grid ? { w: this.grid.w, h: this.grid.h } : null; }
+  get wallEdits() { return this.edits; }
+
+  resetWallEdits() {
+    this.edits.fill(0);
+    this.composeWalls();
+    this.rebuild(false);
+    this.onWallsChanged?.(this.edits);
+  }
+
+  private composeWalls() {
+    const g = this.grid!;
+    this.walls = new Uint8Array(g.w * g.h);
+    for (let i = 0; i < this.walls.length; i++) {
+      const e = this.edits[i];
+      this.walls[i] = e === 1 ? 1 : e === 2 ? 0 : g.autoWalls[i];
+    }
+  }
+
+  private rebuild(intro: boolean) {
+    if (!this.grid || !this.color2) return;
+    const b = buildParticles({
+      grid: this.grid, walls: this.walls, color: this.color2,
+      sub: this.view.quality === 'high' ? 2 : 1, layers: WALL_LAYERS,
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(b.position.subarray(0, b.count * 3), 3));
+    g.setAttribute('aStart', new THREE.BufferAttribute(b.start.subarray(0, b.count * 3), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(b.color.subarray(0, b.count * 3), 3));
+    g.setAttribute('aWall', new THREE.BufferAttribute(b.wall.subarray(0, b.count), 1));
+    g.setAttribute('aRand', new THREE.BufferAttribute(b.rand.subarray(0, b.count), 1));
+    if (this.points) { this.points.geometry.dispose(); this.scene.remove(this.points); }
+    this.points = new THREE.Points(g, this.mapMat);
+    this.points.frustumCulled = false;
+    this.scene.add(this.points);
+    this.mapMat.uniforms.uSize.value = this.view.quality === 'high' ? 0.8 : 1.45;
+
+    const dg = new THREE.BufferGeometry();
+    const dn = b.dust.length / 3;
+    const dr = new Float32Array(dn);
+    for (let i = 0; i < dn; i++) dr[i] = Math.random();
+    dg.setAttribute('position', new THREE.BufferAttribute(b.dust, 3));
+    dg.setAttribute('aRand', new THREE.BufferAttribute(dr, 1));
+    if (this.dust) { this.dust.geometry.dispose(); this.scene.remove(this.dust); }
+    this.dust = new THREE.Points(dg, this.dustMat);
+    this.dust.frustumCulled = false;
+    this.scene.add(this.dust);
+
+    if (intro) { this.introStart = this.clock.getElapsedTime(); this.mapMat.uniforms.uIntro.value = 0; }
+    this.lastRebuild = performance.now();
+    this.rebuildPending = false;
+  }
+
+  private scheduleRebuild() {
+    if (this.rebuildPending) return;
+    this.rebuildPending = true;
+    const wait = Math.max(0, 90 - (performance.now() - this.lastRebuild));
+    setTimeout(() => this.rebuild(false), wait);
+  }
+
+  setView(v: Partial<ViewSettings>) {
+    const qualityChanged = v.quality && v.quality !== this.view.quality;
+    const scaleChanged = v.figureScale !== undefined && v.figureScale !== this.view.figureScale;
+    Object.assign(this.view, v);
+    this.applyWallHeight();
+    this.mapMat.uniforms.uRelief.value = this.view.relief;
+    this.labelLayer.style.display = this.view.labels ? '' : 'none';
+    if (qualityChanged) this.rebuild(false);
+    if (scaleChanged) this.respawnTokens();
+  }
+
+  private applyWallHeight() {
+    this.mapMat.uniforms.uWallH.value = Math.max(0.6, this.view.wallSquares * this.square);
+  }
+
+  // ───────────────────────────── tokens ─────────────────────────────
+
+  setTokens(list: TokenData[]) {
+    for (const t of this.tokens.values()) this.removeTokenObj(t);
+    this.tokens.clear();
+    this.selected = null;
+    list.forEach((d) => this.addTokenObj(d));
+    this.onSelect?.(null);
+  }
+
+  tokenList(): TokenData[] { return [...this.tokens.values()].map((t) => ({ ...t.data })); }
+
+  addToken(d: TokenData) {
+    const t = this.addTokenObj(d);
+    this.select(t);
+    this.onTokensChanged?.();
+    return t;
+  }
+
+  updateToken(id: string, patch: Partial<TokenData>) {
+    const t = this.tokens.get(id);
+    if (!t) return;
+    Object.assign(t.data, patch);
+    t.rebuild();
+    this.updateLabel(t);
+    this.onTokensChanged?.();
+  }
+
+  removeToken(id: string) {
+    const t = this.tokens.get(id);
+    if (!t) return;
+    if (this.selected === t) this.select(null);
+    this.removeTokenObj(t);
+    this.tokens.delete(id);
+    this.onTokensChanged?.();
+  }
+
+  selectById(id: string | null, focus = false) {
+    const t = id ? this.tokens.get(id) ?? null : null;
+    this.select(t);
+    if (t && focus) this.focusOn(new THREE.Vector3(t.data.x, 0, t.data.z));
+  }
+
+  get selectedId() { return this.selected?.data.id ?? null; }
+
+  private addTokenObj(d: TokenData) {
+    const t = new Token(d, this.square * this.view.figureScale, this.shared);
+    this.tokens.set(d.id, t);
+    this.scene.add(t.group);
+    const lab = document.createElement('div');
+    lab.className = 'label';
+    this.labelLayer.appendChild(lab);
+    this.labels.set(d.id, lab);
+    this.updateLabel(t);
+    return t;
+  }
+
+  private respawnTokens() {
+    const list = this.tokenList();
+    const sel = this.selectedId;
+    for (const t of this.tokens.values()) this.removeTokenObj(t);
+    this.tokens.clear();
+    list.forEach((d) => this.addTokenObj(d));
+    if (sel) this.selectById(sel);
+  }
+
+  private removeTokenObj(t: Token) {
+    this.scene.remove(t.group);
+    t.dispose();
+    this.labels.get(t.data.id)?.remove();
+    this.labels.delete(t.data.id);
+  }
+
+  private updateLabel(t: Token) {
+    const lab = this.labels.get(t.data.id);
+    if (!lab) return;
+    lab.textContent = t.data.name;
+    lab.dataset.side = t.data.allegiance;
+  }
+
+  private select(t: Token | null) {
+    if (this.selected) this.selected.setSelected(false);
+    this.selected = t;
+    if (t) t.setSelected(true);
+    for (const [id, lab] of this.labels) lab.classList.toggle('sel', !!t && id === t.data.id);
+    this.onSelect?.(t ? { ...t.data } : null);
+  }
+
+  // ───────────────────────────── input ─────────────────────────────
+
+  private setNdc(e: PointerEvent | MouseEvent) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+  }
+
+  private groundPoint(e: PointerEvent | MouseEvent, y = 0) {
+    this.setNdc(e);
+    this.ground.constant = -y;
+    const p = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(this.ground, p) ? p : null;
+  }
+
+  private onBoard(p: THREE.Vector3) {
+    if (!this.grid) return false;
+    return Math.abs(p.x) <= this.grid.w / 2 && Math.abs(p.z) <= this.grid.h / 2;
+  }
+
+  private pickToken(e: PointerEvent | MouseEvent): Token | null {
+    this.setNdc(e);
+    const objs: THREE.Object3D[] = [];
+    for (const t of this.tokens.values()) objs.push(...t.pickables);
+    const hit = this.raycaster.intersectObjects(objs, false)[0];
+    if (!hit) return null;
+    let o: THREE.Object3D | null = hit.object;
+    while (o && !o.userData.token) o = o.parent;
+    return (o?.userData.token as Token) ?? null;
+  }
+
+  private pointerDown(e: PointerEvent) {
+    this.down = { x: e.clientX, y: e.clientY, button: e.button };
+    if (e.button !== 0) return;
+    const t = this.mode !== 'walls' ? this.pickToken(e) : null;
+    if (t) {
+      const p = this.groundPoint(e);
+      if (!p) return;
+      this.select(t);
+      this.drag = { token: t, offset: new THREE.Vector3(t.data.x - p.x, 0, t.data.z - p.z), moved: false };
+      t.liftTarget = 1;
+      this.controls.enabled = false;
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (this.mode === 'walls' && this.grid) {
+      this.painting = true;
+      this.paintValue = this.brush.erase || e.shiftKey ? 2 : 1;
+      this.controls.enabled = false;
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+      this.paintAt(e);
+    }
+  }
+
+  private pointerMove(e: PointerEvent) {
+    if (this.drag) {
+      const p = this.groundPoint(e);
+      if (p) {
+        const g = this.grid!;
+        this.drag.token.data.x = THREE.MathUtils.clamp(p.x + this.drag.offset.x, -g.w / 2, g.w / 2);
+        this.drag.token.data.z = THREE.MathUtils.clamp(p.z + this.drag.offset.z, -g.h / 2, g.h / 2);
+        this.drag.token.sync();
+        this.drag.moved = true;
+      }
+      return;
+    }
+    if (this.painting) { this.paintAt(e); return; }
+    this.updateCursor(e);
+  }
+
+  private pointerUp(e: PointerEvent) {
+    const down = this.down;
+    this.down = null;
+    if (this.drag) {
+      this.drag.token.liftTarget = 0;
+      const moved = this.drag.moved;
+      this.drag = null;
+      this.controls.enabled = true;
+      if (moved) { this.onTokensChanged?.(); this.onSelect?.(this.selected ? { ...this.selected.data } : null); }
+      return;
+    }
+    if (this.painting) {
+      this.painting = false;
+      this.controls.enabled = true;
+      this.onWallsChanged?.(this.edits);
+      return;
+    }
+    // a click, not an orbit drag
+    if (!down || down.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+    if (this.mode === 'place') {
+      const p = this.groundPoint(e);
+      if (p && this.onBoard(p)) {
+        const d: TokenData = {
+          id: uid(), name: this.placeTemplate.name ?? 'Figure', kind: this.placeTemplate.kind,
+          allegiance: this.placeTemplate.allegiance, size: this.placeTemplate.size, color: this.placeTemplate.color,
+          x: p.x, z: p.z, rot: Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z),
+        };
+        this.onPlace?.(d);
+      }
+    } else if (this.mode === 'select') {
+      this.select(null);
+    }
+  }
+
+  private updateCursor(e: PointerEvent) {
+    if (this.mode === 'select' || !this.grid) { this.cursor.visible = false; return; }
+    const p = this.groundPoint(e);
+    if (!p || !this.onBoard(p)) { this.cursor.visible = false; return; }
+    this.cursor.visible = true;
+    this.cursor.position.set(p.x, 0.3, p.z);
+    if (this.mode === 'walls') {
+      const r = this.brush.radius * 2 + 1;
+      this.cursor.scale.set(r * 1.6, r * 1.6, 1);
+      this.cursorMat.uniforms.uColor.value.set(this.brush.erase || e.shiftKey ? '#ff9b4a' : '#9fe8ff');
+    } else {
+      const s = this.square * this.view.figureScale * ({ tiny: 0.5, small: 0.8, medium: 1, large: 2, huge: 3 })[this.placeTemplate.size] * 1.5;
+      this.cursor.scale.set(s, s, 1);
+      this.cursorMat.uniforms.uColor.value.set(AURA[this.placeTemplate.allegiance as Allegiance]);
+    }
+  }
+
+  private paintAt(e: PointerEvent) {
+    const g = this.grid!;
+    const p = this.groundPoint(e, 0);
+    if (!p) return;
+    this.updateCursor(e);
+    const cx = Math.floor(p.x + g.w / 2), cy = Math.floor(p.z + g.h / 2);
+    const r = this.brush.radius;
+    let changed = false;
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      if (x < 0 || y < 0 || x >= g.w || y >= g.h) continue;
+      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r + 0.5) continue;
+      const i = y * g.w + x;
+      const want = this.paintValue === 1 ? 1 : 0;
+      if (this.walls[i] !== want) { changed = true; }
+      // record an edit only where it differs from detection, so detection updates still apply elsewhere
+      this.edits[i] = g.autoWalls[i] === want ? 0 : this.paintValue;
+      this.walls[i] = want;
+    }
+    if (changed) this.scheduleRebuild();
+  }
+
+  // ───────────────────────────── camera ─────────────────────────────
+
+  home(animate = true) { this.flyTo(new THREE.Vector3(0, this.span * 0.78, this.span * 0.82), new THREE.Vector3(0, 0, this.span * 0.04), animate); }
+  top(animate = true) { this.flyTo(new THREE.Vector3(0, this.span * 1.28, 0.01), new THREE.Vector3(0, 0, 0), animate); }
+  low(animate = true) {
+    const t = this.selected ? new THREE.Vector3(this.selected.data.x, 0, this.selected.data.z) : this.controls.target.clone().setY(0);
+    const dir = this.camera.position.clone().sub(this.controls.target).setY(0).normalize();
+    if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
+    const pos = t.clone().addScaledVector(dir, this.square * 9).setY(this.square * 3.2);
+    this.flyTo(pos, t.clone().setY(this.square * 0.8), animate);
+  }
+
+  focusOn(p: THREE.Vector3) {
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const len = Math.min(off.length(), this.square * 14);
+    off.setLength(len);
+    this.flyTo(p.clone().add(off), p.clone(), true);
+  }
+
+  private flyTo(pos: THREE.Vector3, target: THREE.Vector3, animate: boolean) {
+    this.controls.minDistance = this.square * 1.5;
+    this.controls.maxDistance = this.span * 2.5;
+    if (!animate) {
+      this.camera.position.copy(pos);
+      this.controls.target.copy(target);
+      this.controls.update();
+      return;
+    }
+    this.camAnim = { from: this.camera.position.clone(), to: pos, tFrom: this.controls.target.clone(), tTo: target, t: 0 };
+  }
+
+  setAutoRotate(on: boolean) { this.controls.autoRotate = on; }
+
+  setMode(m: Mode) {
+    this.mode = m;
+    this.cursor.visible = false;
+    // in wall mode left paints, so let right-drag orbit instead of pan
+    this.controls.mouseButtons.RIGHT = m === 'walls' ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+  }
+
+  // ───────────────────────────── frame ─────────────────────────────
+
+  private resize() {
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    // css px per world unit at distance 1, so point sizes are in world units
+    this.shared.uScale.value = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+  }
+
+  private tick() {
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const t = this.clock.getElapsedTime();
+    this.shared.uTime.value = t;
+    if (this.introStart >= 0) {
+      const k = Math.min(1, (t - this.introStart) / 2.6);
+      this.mapMat.uniforms.uIntro.value = k;
+      const half = (this.grid?.h ?? 0) / 2;
+      this.mapMat.uniforms.uScanZ.value = -half - 10 + (half * 2 + 20) * Math.min(1, (t - this.introStart) / 3.4);
+      if (t - this.introStart > 3.4) { this.introStart = -1; this.mapMat.uniforms.uScanZ.value = -9999; }
+    }
+    if (this.camAnim) {
+      const a = this.camAnim;
+      a.t = Math.min(1, a.t + dt / 0.9);
+      const e = a.t < 0.5 ? 4 * a.t ** 3 : 1 - (-2 * a.t + 2) ** 3 / 2;
+      this.camera.position.lerpVectors(a.from, a.to, e);
+      this.controls.target.lerpVectors(a.tFrom, a.tTo, e);
+      if (a.t >= 1) this.camAnim = null;
+    }
+    this.controls.update();
+    for (const tok of this.tokens.values()) tok.tick(dt, t);
+    this.composer.render();
+    this.placeLabels();
+  }
+
+  private placeLabels() {
+    if (!this.view.labels) return;
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    const v = new THREE.Vector3();
+    for (const tok of this.tokens.values()) {
+      const lab = this.labels.get(tok.data.id);
+      if (!lab) continue;
+      const s = this.square * this.view.figureScale * ({ tiny: 0.5, small: 0.8, medium: 1, large: 2, huge: 3 })[tok.data.size];
+      v.set(tok.data.x, s * 1.45 + tok.lift * this.square * 0.6, tok.data.z).project(this.camera);
+      const vis = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+      lab.style.display = vis && tok.data.name ? '' : 'none';
+      if (vis) lab.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -100%)`;
+    }
+  }
+}
+
+function sample(img: HTMLImageElement, w: number, h: number) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h).data;
+}
+
+export function uid() { return Math.random().toString(36).slice(2, 10); }

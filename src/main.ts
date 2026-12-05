@@ -1,0 +1,7 @@
+import '@fontsource/cinzel/600.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/600.css';
+import './styles.css';
+import { App } from './app';
+
+void new App().start();

@@ -1,0 +1,344 @@
+[
+ {
+  "id": "apothecary",
+  "title": "Apothecary",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "arena",
+  "title": "Arena",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "bakery",
+  "title": "Bakery",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "bank",
+  "title": "Bank",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "barracks",
+  "title": "Barracks",
+  "w": 1050,
+  "h": 1400
+ },
+ {
+  "id": "bathhouse",
+  "title": "Bathhouse",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "beholder",
+  "title": "Beholder's Lair",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "brewery",
+  "title": "Brewery",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "burrow",
+  "title": "Halfling Burrow",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "caravanserai",
+  "title": "Caravanserai",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "church",
+  "title": "Church",
+  "w": 862,
+  "h": 1400
+ },
+ {
+  "id": "cistern",
+  "title": "Cistern",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "clocktower",
+  "title": "Clock Tower",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "coachhouse",
+  "title": "Coach House",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "courthouse",
+  "title": "Courthouse",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "cove",
+  "title": "Smugglers' Cove",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "crypt",
+  "title": "Crypt",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "drow",
+  "title": "Drow Enclave",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "frosthall",
+  "title": "Frost Hall",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "galleon",
+  "title": "Galleon",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "gatehouse",
+  "title": "Gatehouse",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "grove",
+  "title": "Druid Grove",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "guild",
+  "title": "Guild Hall",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "hospital",
+  "title": "Hospital",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "keep",
+  "title": "Keep",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "lair",
+  "title": "Dragon's Lair",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "library",
+  "title": "Library",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "lighthouse",
+  "title": "Lighthouse",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "lodge",
+  "title": "Lodge",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "manor",
+  "title": "Manor",
+  "w": 640,
+  "h": 481
+ },
+ {
+  "id": "mansion",
+  "title": "Mansion",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "market",
+  "title": "Market",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "mausoleum",
+  "title": "Mausoleum",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "menagerie",
+  "title": "Menagerie",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "mill",
+  "title": "Mill",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "minehall",
+  "title": "Mine Hall",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "monastery",
+  "title": "Monastery",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "observatory",
+  "title": "Observatory",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "orphanage",
+  "title": "Orphanage",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "palace",
+  "title": "Palace",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "prison",
+  "title": "Prison",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "ruins",
+  "title": "Overgrown Ruins",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "shrine",
+  "title": "Shrine",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "skydock",
+  "title": "Sky Dock",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "smithy",
+  "title": "Smithy",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "sunken",
+  "title": "Sunken Temple",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "tannery",
+  "title": "Tannery",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "tavern",
+  "title": "Tavern",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "theater",
+  "title": "Theater",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "thievesden",
+  "title": "Thieves' Den",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "treehouse",
+  "title": "Treehouse",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "villa",
+  "title": "Villa",
+  "w": 933,
+  "h": 1400
+ },
+ {
+  "id": "warehouse",
+  "title": "Warehouse",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "warren",
+  "title": "Goblin Warren",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "watchtower",
+  "title": "Watchtower",
+  "w": 1355,
+  "h": 1400
+ },
+ {
+  "id": "witchhut",
+  "title": "Witch Hut",
+  "w": 864,
+  "h": 1152
+ },
+ {
+  "id": "wizardtower",
+  "title": "Wizard Tower",
+  "w": 864,
+  "h": 1152
+ }
+]

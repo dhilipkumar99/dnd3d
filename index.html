@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Particle-rendered 3D battle maps from top-down floor plans, with placeable heroes, NPCs and enemies." />
+  <title>DND3D · Particle Battle Maps</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 29 9.5v13L16 30 3 22.5v-13z' fill='%23d9a84e'/><path d='M16 8l7 4v8l-7 4-7-4v-8z' fill='%2305070c'/></svg>" />
+</head>
+<body>
+  <div id="app">
+    <div id="stage"></div>
+
+    <header class="topbar">
+      <button class="brand" id="mapsToggle" title="Choose a map (M)">
+        <span class="sigil"></span>
+        <span class="brand-text"><b>DND3D</b><em id="mapTitle">Loading…</em></span>
+        <span class="caret">▾</span>
+      </button>
+      <nav class="modes" role="toolbar" aria-label="Mode">
+        <button data-mode="select" class="on" title="Select and move figures (V)"><i>✥</i>Move</button>
+        <button data-mode="place" title="Place figures (P)"><i>✚</i>Place</button>
+        <button data-mode="walls" title="Paint or erase walls (W)"><i>▦</i>Walls</button>
+      </nav>
+      <nav class="cams" role="toolbar" aria-label="Camera">
+        <button id="camHome" title="Angled view (H)">Angled</button>
+        <button id="camTop" title="Top-down view (T)">Top</button>
+        <button id="camLow" title="Eye level on the selected figure (E)">Eye</button>
+        <button id="camSpin" title="Auto-rotate">Spin</button>
+      </nav>
+    </header>
+
+    <aside id="maps" class="drawer" hidden>
+      <div class="drawer-head">
+        <input id="mapSearch" type="search" placeholder="Search 57 maps…" autocomplete="off" />
+        <label class="upload" title="Use your own top-down map image">
+          <input id="upload" type="file" accept="image/*" hidden />Upload
+        </label>
+      </div>
+      <div id="mapGrid" class="map-grid"></div>
+    </aside>
+
+    <aside class="panel" id="panel">
+      <section id="secFigures">
+        <h3>Figures</h3>
+        <div class="kinds" id="kinds"></div>
+        <div class="seg" id="placeSide">
+          <button data-side="friendly" class="friendly">Friendly</button>
+          <button data-side="enemy" class="enemy">Enemy</button>
+          <button data-side="neutral" class="neutral">Neutral</button>
+        </div>
+        <div class="row">
+          <label>Size
+            <select id="placeSize">
+              <option value="tiny">Tiny</option><option value="small">Small</option>
+              <option value="medium" selected>Medium</option><option value="large">Large</option><option value="huge">Huge</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" id="placeHint">Pick a figure, then click the map to place it. Drag figures to move them.</p>
+      </section>
+
+      <section id="secSelected" hidden>
+        <h3>Selected</h3>
+        <input id="selName" class="name" maxlength="28" />
+        <div class="seg" id="selSide">
+          <button data-side="friendly" class="friendly">Friendly</button>
+          <button data-side="enemy" class="enemy">Enemy</button>
+          <button data-side="neutral" class="neutral">Neutral</button>
+        </div>
+        <div class="row">
+          <label>Size
+            <select id="selSize">
+              <option value="tiny">Tiny</option><option value="small">Small</option>
+              <option value="medium">Medium</option><option value="large">Large</option><option value="huge">Huge</option>
+            </select>
+          </label>
+          <label>Paint <input id="selColor" type="color" /></label>
+        </div>
+        <div class="row btns">
+          <button id="selRotL" title="Turn left (Q)">⟲</button>
+          <button id="selRotR" title="Turn right (R)">⟳</button>
+          <button id="selDup" title="Duplicate (D)">Copy</button>
+          <button id="selDel" class="danger" title="Remove (Delete)">Remove</button>
+        </div>
+      </section>
+
+      <section id="secWalls" hidden>
+        <h3>Wall brush</h3>
+        <div class="seg" id="brushMode">
+          <button data-brush="add" class="on">Add wall</button>
+          <button data-brush="erase">Erase</button>
+        </div>
+        <label class="slider">Brush <input id="brushSize" type="range" min="0" max="8" value="3" /></label>
+        <label class="slider" title="How much of the art is read as wall">Detection <input id="wallTol" type="range" min="0.4" max="2" step="0.05" value="1" /></label>
+        <div class="row">
+          <label>Walls are
+            <select id="polarity"><option value="">Auto</option><option value="light">Lighter</option><option value="dark">Darker</option></select>
+          </label>
+          <button id="wallReset" class="danger">Reset edits</button>
+        </div>
+        <p class="hint">Drag to paint. Hold Shift to erase. Right-drag orbits. Edits are saved per map.</p>
+      </section>
+
+      <section id="secRoster">
+        <h3>On the board <span id="rosterCount"></span></h3>
+        <ul id="roster" class="roster"></ul>
+        <div class="row btns">
+          <button id="exportScene" title="Save figures and wall edits to a file">Export</button>
+          <label class="btn" title="Load a scene file">Import<input id="importScene" type="file" accept="application/json,.json" hidden /></label>
+          <button id="clearAll" class="danger">Clear</button>
+        </div>
+      </section>
+
+      <section id="secView">
+        <h3>View</h3>
+        <label class="slider">Wall height <input id="wallH" type="range" min="0.1" max="3" step="0.05" value="1.15" /></label>
+        <label class="slider">Figure scale <input id="figScale" type="range" min="0.5" max="2.5" step="0.05" value="1.35" /></label>
+        <label class="slider">Prop relief <input id="relief" type="range" min="0" max="2.5" step="0.05" value="1" /></label>
+        <div class="row">
+          <label class="check"><input id="labels" type="checkbox" checked /> Names</label>
+          <label class="check"><input id="hiq" type="checkbox" checked /> Dense particles</label>
+        </div>
+      </section>
+    </aside>
+
+    <div id="loading" class="loading"><div class="spinner"></div><span>Raising walls…</span></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

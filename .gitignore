@@ -1,0 +1,5 @@
+node_modules
+dist
+.DS_Store
+# source floor plans live at the repo root; web copies are generated into public/maps
+/*.jpg

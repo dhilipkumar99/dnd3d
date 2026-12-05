@@ -1,0 +1,26 @@
+{
+  "name": "dnd3d",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Particle-rendered 3D battle maps built from top-down floor plans, with placeable heroes, NPCs and enemies.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "maps": "python3 tools/prepare_maps.py",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
