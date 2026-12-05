@@ -61,6 +61,13 @@ All 57 bundled maps use walls traced by hand from the art, in `src/data/walls.ts
 trace is a set of polylines, rectangles and arcs in percent of the image. The analyser
 nudges each segment sideways onto the drawn wall band, so a trace only has to be close.
 
+Each trace also lists its doorways as `[x, y, width]`, or `[x, y, width, 2]` for a large
+hall doorway: main gates, grand entrances, double doors between great rooms. A doorway
+snaps to the nearest wall, reads the wall's direction, and cuts the full wall thickness.
+In 3D an ordinary door leaves a lintel over the opening. A hall doorway is open almost to
+the ceiling. In multi-storey buildings the wall carries on above every doorway. Doorways
+still separate rooms for the storey planner, so courtyards and halls are found as before.
+
 Automatic detection (above) still runs for uploaded maps. An audit of all 57 bundled maps
 showed it isn't reliable on this art. It read wheat rows, crop beds, rails, snow and foam
 edges, pews and furniture as walls. It also missed walls on stone floors that match the

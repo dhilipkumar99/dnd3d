@@ -380,7 +380,7 @@ export class App {
   /** bundled maps use their hand-traced walls; uploads use automatic detection */
   private detectOpts(): AnalyzeOptions {
     const tr = this.current && !this.current.src ? WALLS[this.current.id] : undefined;
-    if (tr) return { lines: tr.lines, thickness: tr.t };
+    if (tr) return { lines: tr.lines, thickness: tr.t, doors: tr.doors };
     return { ...this.wallOpts, clear: this.storyCfg.clear };
   }
 

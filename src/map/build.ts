@@ -126,6 +126,9 @@ export interface StructureBuffers {
 
 export const KIND_SIDE = 0, KIND_CAP = 1, KIND_SLAB = 2;
 
+/** opening height of a doorway as a share of the storey: a door leaves a lintel, a hall doorway nearly the full height */
+const DOOR_TOP = [0, 0.68, 0.9];
+
 export function buildStructure(inp: StructureInput): StructureBuffers {
   const { grid, walls, plan, color, layers } = inp;
   const { w, h } = grid;
@@ -146,6 +149,9 @@ export function buildStructure(inp: StructureInput): StructureBuffers {
       exposed[i] = edge || !walls[i - 1] || !walls[i + 1] || !walls[i - w] || !walls[i + w] ? 1 : 0;
       const H = plan.structural[i] ? S : 1;
       cap += sub * sub * (exposed[i] ? layers * H + H : H);
+    } else if (grid.doors[i]) {
+      const up = S > 1 && plan.foot[i] ? S - 1 : 0;
+      cap += sub * sub * (layers + 2) * (1 + up);
     } else if (plan.slab[i]) cap += (S - 1);
   }
   const out = new Writer(cap, Math.max(w, h), rng);
@@ -173,6 +179,26 @@ export function buildStructure(inp: StructureInput): StructureBuffers {
         }
       }
       if (rng() < 0.05) dustPts.push(x - ox + 0.5, H, y - oz + 0.5);
+    } else if (grid.doors[i]) {
+      // doorway: open below the lintel on the ground storey; above it the wall carries on
+      const top = DOOR_TOP[grid.doors[i]] ?? DOOR_TOP[1];
+      const H = S > 1 && plan.foot[i] ? S : 1;
+      for (let sy = 0; sy < sub; sy++) for (let sx = 0; sx < sub; sx++) {
+        const px = x + (sx + 0.5) * step - ox + (rng() - 0.5) * jit;
+        const pz = y + (sy + 0.5) * step - oz + (rng() - 0.5) * jit;
+        const ci = ((y * csub + Math.min(csub - 1, sy)) * cw + (x * csub + Math.min(csub - 1, sx))) * 3;
+        const cr = color[ci] / 255, cg = color[ci + 1] / 255, cb = color[ci + 2] / 255;
+        for (let s = 0; s < H; s++) {
+          out.push(px, s + 1, pz, cr, cg, cb, s, KIND_CAP);
+          for (let l = 0; l < layers; l++) {
+            const f = (l + 0.5 + (rng() - 0.5) * 0.3) / layers * 0.985;
+            if (s === 0 && f < top) continue;
+            out.push(px, s + f, pz, cr, cg, cb, s, KIND_SIDE);
+          }
+          // the lintel's underside reads as a beam
+          if (s === 0) out.push(px, top, pz, cr * 1.1, cg * 1.1, cb * 1.1, 0, KIND_CAP);
+        }
+      }
     } else if (plan.slab[i]) {
       const roomId = plan.room[i];
       const t = 0.88 + 0.24 * hash(roomId * 7.13 + 1.7);       // rooms differ slightly

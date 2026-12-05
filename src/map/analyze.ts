@@ -26,7 +26,11 @@ export interface MapGrid {
   relief: Float32Array;
   /** walls found automatically, before any user edits */
   autoWalls: Uint8Array;
+  /** doorway cells cut out of the walls: 0 none, DOOR (lintel above), HALL_DOOR (tall, wide opening) */
+  doors: Uint8Array;
 }
+
+export const DOOR = 1, HALL_DOOR = 2;
 
 export interface AnalyzeOptions {
   /** extra tolerance for interior wall colour (0.5..2) */
@@ -42,6 +46,11 @@ export interface AnalyzeOptions {
   lines?: number[][];
   /** traced wall thickness in percent of the image width (default 1.7) */
   thickness?: number;
+  /**
+   * Doorways cut into the traced walls: [x, y, width, kind?] with x, y in percent of the
+   * image, width in percent of the image width, kind DOOR (default) or HALL_DOOR.
+   */
+  doors?: number[][];
   /** only keep walls inside these boxes [x0, y0, x1, y1] (fractions) */
   roi?: Seg[];
   /** regions (fractions of width/height) where detected walls are dropped */
@@ -55,7 +64,11 @@ export type Seg = [number, number, number, number];
 
 /** rgb: w*h*3 bytes, one pixel per cell (the caller downsamples). */
 export function analyze(rgb: Uint8Array | Uint8ClampedArray, w: number, h: number, opts: AnalyzeOptions = {}): MapGrid {
-  if (opts.lines?.length) return finish(rgb, w, h, fromLines(rgb, w, h, opts.lines, opts.thickness ?? 1.7), opts);
+  if (opts.lines?.length) {
+    const walls = fromLines(rgb, w, h, opts.lines, opts.thickness ?? 1.7);
+    const doors = cutDoors(walls, w, h, opts.doors ?? [], opts.thickness ?? 1.7);
+    return finish(rgb, w, h, walls, opts, doors);
+  }
   const n = w * h;
   const lum = new Float32Array(n);
   const sat = new Float32Array(n);
@@ -120,7 +133,7 @@ export function analyze(rgb: Uint8Array | Uint8ClampedArray, w: number, h: numbe
 }
 
 /** apply clean-up regions and compute prop relief */
-function finish(rgb: Uint8Array | Uint8ClampedArray, w: number, h: number, walls: Uint8Array, opts: AnalyzeOptions): MapGrid {
+function finish(rgb: Uint8Array | Uint8ClampedArray, w: number, h: number, walls: Uint8Array, opts: AnalyzeOptions, doors: Uint8Array = new Uint8Array(w * h)): MapGrid {
   const n = w * h;
   const longSide = Math.max(w, h);
   const s = longSide / 288;
@@ -159,9 +172,9 @@ function finish(rgb: Uint8Array | Uint8ClampedArray, w: number, h: number, walls
     if (walls[i]) kind[i] = KIND_WALL;
     else if (reliefS[i] > 0.5) kind[i] = KIND_PROP;
     else kind[i] = KIND_FLOOR;
-    if (reliefS[i] < 0.25) reliefS[i] = 0;
+    if (reliefS[i] < 0.25 || doors[i]) reliefS[i] = 0;
   }
-  return { w, h, kind, relief: reliefS, autoWalls: walls };
+  return { w, h, kind, relief: reliefS, autoWalls: walls, doors };
 }
 
 export function percentile(a: Float32Array, p: number) {
@@ -367,6 +380,56 @@ function fromLines(rgb: Uint8Array | Uint8ClampedArray, w: number, h: number, li
           if (x >= 0 && y >= 0 && x < w && y < h) out[y * w + x] = 1;
         }
       }
+    }
+  }
+  return out;
+}
+
+/**
+ * Cut doorways out of traced walls. Each door snaps to the nearest wall cell, reads the
+ * wall's direction from the longer horizontal or vertical run through it, and clears a
+ * gap `width` long across the full wall thickness. Curved or diagonal walls get a round
+ * cut. Returns the door mask (only cells that were wall).
+ */
+export function cutDoors(walls: Uint8Array, w: number, h: number, doors: number[][], thickness: number): Uint8Array {
+  const out = new Uint8Array(w * h);
+  const half = Math.max(1, (thickness / 100) * w / 2);
+  for (const [px, py, width, kind = DOOR] of doors) {
+    let cx = Math.round((px / 100) * w), cy = Math.round((py / 100) * h);
+    // snap to the nearest wall cell
+    let best = Infinity, bx = -1, by = -1;
+    const R = Math.ceil(half * 2 + 4);
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const x = cx + dx, y = cy + dy;
+      if (x < 0 || y < 0 || x >= w || y >= h || !walls[y * w + x]) continue;
+      const d = dx * dx + dy * dy;
+      if (d < best) { best = d; bx = x; by = y; }
+    }
+    if (bx < 0) continue;
+    cx = bx; cy = by;
+    const L = Math.max(2, (width / 100) * w);
+    const run = (sx: number, sy: number) => {
+      let k = 0;
+      for (const s of [-1, 1]) for (let t = 1; t <= L; t++) {
+        const x = cx + sx * t * s, y = cy + sy * t * s;
+        if (x < 0 || y < 0 || x >= w || y >= h || !walls[y * w + x]) break;
+        k++;
+      }
+      return k;
+    };
+    // centre across the wall band so the cut takes the full thickness
+    const hr = run(1, 0), vr = run(0, 1);
+    const horizontal = hr >= vr;
+    const straight = Math.max(hr, vr) >= L * 0.7;
+    const across = Math.ceil(half + 3);
+    for (let dy = -Math.ceil(L); dy <= Math.ceil(L); dy++) for (let dx = -Math.ceil(L); dx <= Math.ceil(L); dx++) {
+      const along = horizontal ? dx : dy, acr = horizontal ? dy : dx;
+      const inside = straight ? Math.abs(along) <= L / 2 && Math.abs(acr) <= across : dx * dx + dy * dy <= (L / 2 + 1) * (L / 2 + 1);
+      if (!inside) continue;
+      const x = cx + dx, y = cy + dy;
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const i = y * w + x;
+      if (walls[i]) { walls[i] = 0; out[i] = kind; }
     }
   }
   return out;

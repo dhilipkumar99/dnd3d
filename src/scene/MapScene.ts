@@ -259,7 +259,11 @@ export class MapScene {
       const e = this.edits[i];
       this.walls[i] = e === 1 ? 1 : e === 2 ? 0 : g.autoWalls[i];
     }
-    this.plan = planStories(this.walls, g.w, g.h, this.stories, this.openLargest);
+    // doorways separate rooms and bound the footprint like walls, but carry no wall themselves
+    const barrier = new Uint8Array(this.walls.length);
+    for (let i = 0; i < barrier.length; i++) barrier[i] = this.walls[i] || (g.doors[i] && this.edits[i] !== 2) ? 1 : 0;
+    this.plan = planStories(barrier, g.w, g.h, this.stories, this.openLargest);
+    for (let i = 0; i < barrier.length; i++) if (!this.walls[i]) this.plan.structural[i] = 0;
     if (this.stories > 1) {
       for (let i = 0; i < this.walls.length; i++) {
         const e = this.slabEdits[i];

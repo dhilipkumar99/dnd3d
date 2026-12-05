@@ -93,3 +93,30 @@ describe('traced walls', () => {
     expect(g.autoWalls[Math.round(0.5 * h) * w + 50]).toBe(0); // room interior stays floor
   });
 });
+
+describe('doorways', () => {
+  it('every bundled map has doorways', () => {
+    for (const id of Object.keys(STORIES)) expect(WALLS[id].doors?.length, id).toBeGreaterThan(0);
+  });
+  it('cuts a door through a traced wall and keeps a lintel above it', () => {
+    const w = 100, h = 80;
+    const rgb = new Uint8Array(w * h * 3).fill(120);
+    const g = analyze(rgb, w, h, { lines: [[10, 50, 90, 50]], thickness: 2, doors: [[50, 50, 6], [25, 50, 8, 2]] });
+    const y = Math.round(0.5 * h);
+    expect(g.autoWalls[y * w + 50]).toBe(0);
+    expect(g.doors[y * w + 50]).toBe(1);
+    expect(g.doors[y * w + 25]).toBe(2);
+    expect(g.autoWalls[y * w + 40]).toBe(1); // wall either side stays
+    const color = new Uint8Array(w * h * 3 * 4).fill(100);
+    const plan = planStories(g.autoWalls, w, h, 1);
+    const s = buildStructure({ grid: g, walls: g.autoWalls, plan, color, sub: 2, layers: 8 });
+    // lintel particles sit above the door opening only
+    let low = 0, high = 0;
+    for (let k = 0; k < s.count; k++) {
+      const x = s.position[k * 3] + w / 2, z = s.position[k * 3 + 2] + h / 2;
+      if (Math.abs(x - 50) < 1.5 && Math.abs(z - y) < 0.6) { if (s.position[k * 3 + 1] < 0.6) low++; else high++; }
+    }
+    expect(low).toBe(0);
+    expect(high).toBeGreaterThan(0);
+  });
+});

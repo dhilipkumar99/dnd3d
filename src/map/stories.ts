@@ -17,13 +17,15 @@ export interface StoryPlan {
   room: Int32Array;
   /** wall cells that rise through every storey */
   structural: Uint8Array;
+  /** building footprint, slightly grown (walls and doorways inside it carry upper storeys) */
+  foot: Uint8Array;
 }
 
 export function planStories(walls: Uint8Array, w: number, h: number, stories: number, openLargest = 0): StoryPlan {
   const n = w * h;
   const slab = new Uint8Array(n);
   const room = new Int32Array(n).fill(-1);
-  if (stories <= 1) return { stories: 1, slab, room, structural: walls.slice() };
+  if (stories <= 1) return { stories: 1, slab, room, structural: walls.slice(), foot: new Uint8Array(n) };
 
   const border: number[] = [];
   for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x);
@@ -86,5 +88,5 @@ export function planStories(walls: Uint8Array, w: number, h: number, stories: nu
   const footNear = dilate(foot, w, h, 1);
   const structural = new Uint8Array(n);
   for (let i = 0; i < n; i++) structural[i] = walls[i] && footNear[i] ? 1 : 0;
-  return { stories, slab, room, structural };
+  return { stories, slab, room, structural, foot: footNear };
 }
