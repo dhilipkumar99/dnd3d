@@ -84,7 +84,7 @@ export class MapScene {
   placeTemplate: Omit<TokenData, 'id' | 'x' | 'z' | 'rot' | 'name'> & { name?: string } = {
     kind: 'hero', allegiance: 'friendly', size: 'medium', color: '#c9d3e0',
   };
-  view: ViewSettings = { storySquares: 2.4, opacity: 0.24, quality: 'high', labels: true, figureScale: 1.35, relief: 1 };
+  view: ViewSettings = { storySquares: 2.4, opacity: 0.1, quality: 'high', labels: true, figureScale: 1.35, relief: 1 };
 
   onSelect?: (t: TokenData | null) => void;
   onTokensChanged?: () => void;
@@ -137,7 +137,7 @@ export class MapScene {
         uTime: this.shared.uTime, uPixelRatio: this.shared.uPixelRatio, uScale: this.shared.uScale,
         uIntro: this.mapMat.uniforms.uIntro, uScanZ: this.mapMat.uniforms.uScanZ,
         uStoryH: { value: 20 }, uLayers: { value: WALL_LAYERS }, uSize: { value: 0.8 }, uSlabSize: { value: 1.5 },
-        uOpacity: { value: 0.24 }, uSlabOpacity: { value: 0.34 }, uFocus: { value: 0 }, uGhost: { value: 0.07 },
+        uOpacity: { value: 0.1 }, uSlabOpacity: { value: 0.13 }, uFocus: { value: 0 }, uGhost: { value: 0.07 }, uTint: { value: 1 },
       },
     });
     this.dustMat = new THREE.ShaderMaterial({
@@ -337,7 +337,10 @@ export class MapScene {
       this.structMat.needsUpdate = true;
     }
     this.structMat.uniforms.uOpacity.value = solid ? 1 : op;
-    this.structMat.uniforms.uSlabOpacity.value = solid ? 1 : Math.min(1, op * 1.4);
+    // upper floors stay a little firmer than walls so storeys read, but never hide the rooms below
+    this.structMat.uniforms.uSlabOpacity.value = solid ? 1 : Math.min(1, op * 1.3);
+    // the spectral wash fades out as walls approach solid
+    this.structMat.uniforms.uTint.value = solid ? 0 : 1 - smooth(0.35, 0.95, op);
     this.labelLayer.style.display = this.view.labels ? '' : 'none';
     if (qualityChanged) this.rebuild(false);
     if (scaleChanged) this.respawnTokens();
@@ -730,3 +733,5 @@ function sample(img: HTMLImageElement, w: number, h: number) {
 }
 
 export function uid() { return Math.random().toString(36).slice(2, 10); }
+
+function smooth(a: number, b: number, x: number) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }

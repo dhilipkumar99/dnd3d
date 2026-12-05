@@ -64,6 +64,7 @@ export const structVert = /* glsl */ `
   uniform float uSlabOpacity;
   uniform float uFocus;
   uniform float uGhost;
+  uniform float uTint;     // 0 = true colours, 1 = fully spectral
   varying vec3 vColor;
   varying float vAlpha;
 
@@ -77,7 +78,11 @@ export const structVert = /* glsl */ `
     float above = step(uFocus + 0.5, aStory);
     float isCap = step(0.5, aKind) * (1.0 - step(1.5, aKind));
     float isSlab = step(1.5, aKind);
-    float alpha = mix(uOpacity * mix(1.0, 1.6, isCap), uSlabOpacity, isSlab);
+    // ghostly: faint wall faces, crisp glowing outlines at each wall top and floor line
+    float f = fract(position.y);
+    float edge = smoothstep(0.75, 0.98, f) + (1.0 - smoothstep(0.0, 0.08, f)) * 0.5;
+    float side = uOpacity * mix(0.32, 1.7, clamp(edge, 0.0, 1.0));
+    float alpha = mix(mix(side, uOpacity * 2.6, isCap), uSlabOpacity, isSlab);
     alpha *= mix(1.0, uGhost, above);
     vAlpha = clamp(alpha, 0.0, 1.0);
     if (vAlpha < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
@@ -86,12 +91,15 @@ export const structVert = /* glsl */ `
     gl_Position = projectionMatrix * mv;
 
     // darker at the foot of each storey, bright beam line at each floor level
-    float f = fract(position.y);
     float ao = mix(mix(0.55, 1.0, smoothstep(0.0, 0.45, f)), 1.0, isSlab);
     float scan = exp(-pow((p.z - uScanZ) / 3.0, 2.0));
     float tw = 0.94 + 0.06 * sin(uTime * 2.1 + aRand * 70.0);
     vColor = color * ao * (1.0 + isCap * 0.25) * tw;
     vColor += vec3(0.35, 0.6, 1.0) * scan * 0.22;
+    // spectral tint: keep the art's hue but wash it toward a pale moonlit blue
+    float lum = dot(vColor, vec3(0.299, 0.587, 0.114));
+    vec3 spectral = mix(vec3(0.62, 0.78, 1.0), vec3(0.9, 0.95, 1.0), clamp(lum, 0.0, 1.0)) * (0.4 + 0.5 * lum);
+    vColor = mix(vColor, spectral, uTint * mix(0.45, 0.2, isSlab)) * mix(1.0, 1.0 + 0.5 * uTint, isCap);
 
     float spacing = uStoryH / uLayers;
     float s = mix(max(uSize, spacing * 1.25), uSize, isCap);

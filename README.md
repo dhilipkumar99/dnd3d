@@ -23,7 +23,7 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Move a figure | Drag it (it lifts off its base while held) |
 | Edit a figure | Click it: rename it, change its side, size or paint, turn it (**Q**/**R**), copy it (**D**) or remove it (**Del**) |
 | Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
-| See through | *Wall opacity* (View) sets how translucent walls and upper floors are; 1 makes them solid. *Story height* sets the height of each level |
+| See through | *Wall opacity* (View) sets how ghostly walls and upper floors are. The default is see-through, and 1 makes them solid with true colours. *Story height* sets the height of each level |
 | Fix walls & floors | **W** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |
 | Cameras | **H** angled, **T** top-down, **E** eye level on the selected figure, Spin |
 | Share a scene | Export / Import writes or reads a `.dnd3d.json` file with the figures and wall edits |
@@ -53,7 +53,7 @@ A top-down plan only shows one level, so upper floors are *deduced*:
 `src/map/build.ts` makes two layers:
 
 - An opaque ground: 2×2 particles per cell coloured from the art, plus prop relief and a slab skirt.
-- A translucent structure: wall columns through every storey, with darker feet and a beam line at each floor, plus the upper floors. Heights are stored in storey units, so the *Story height* slider never needs a rebuild. The shader fades the storeys above the one in view.
+- A ghostly structure: wall columns through every storey, plus the upper floors. Wall faces are faint and washed toward a pale spectral blue. Wall tops and floor lines glow as crisp outlines, so every room stays readable through the walls. Heights are stored in storey units, so the *Story height* slider never needs a rebuild. The shader fades the storeys above the one in view.
 
 ### Walls
 

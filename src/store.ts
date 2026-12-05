@@ -40,8 +40,8 @@ export const store = {
   saveTokens: (map: string, t: TokenData[]) => write(`tokens:${map}`, t),
   walls: (map: string) => read<WallState | null>(`walls2:${map}`, null),
   saveWalls: (map: string, s: WallState) => write(`walls2:${map}`, s),
-  view: () => read<Partial<ViewSettings>>('view', {}),
-  saveView: (v: ViewSettings) => write('view', v),
+  view: () => read<Partial<ViewSettings>>('view2', {}),
+  saveView: (v: ViewSettings) => write('view2', v),
   lastMap: () => read<string | null>('last', null),
   saveLastMap: (m: string) => write('last', m),
 };
