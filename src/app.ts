@@ -3,6 +3,7 @@ import { AURA, KIND_INFO, type Allegiance, type FigureKind, type SizeClass, type
 import type { AnalyzeOptions } from './map/analyze';
 import { rle, store, unrle, type SceneFile } from './store';
 import { storyConfig, storyLabels, type StoryConfig } from './data/stories';
+import { WALLS } from './data/walls';
 
 interface MapInfo { id: string; title: string; w: number; h: number; src?: string }
 
@@ -85,6 +86,7 @@ export class App {
       this.storyOverride = saved?.stories;
       const stories = this.storyOverride ?? this.storyCfg.stories;
       this.scene.loadImage(img, edits, slab, this.detectOpts(), { stories, openLargest: this.storyCfg.openLargest, heightScale: this.storyCfg.heightScale });
+      this.syncWallSource();
       this.renderStories();
       this.scene.setTokens(store.tokens(m.id));
       this.renderRoster();
@@ -251,7 +253,7 @@ export class App {
       this.syncWallInputs();
       this.scene.reanalyze(this.detectOpts());
       this.scene.resetWallEdits();
-      this.toast('Walls reset to automatic detection');
+      this.toast(WALLS[this.current?.id ?? ''] && !this.current?.src ? 'Walls reset to the traced plan' : 'Walls reset to automatic detection');
     };
 
     // view
@@ -375,8 +377,20 @@ export class App {
     if (this.current) store.saveTokens(this.current.id, this.scene.tokenList());
   }
 
-  /** the user's detection settings plus the map's built-in clean-up regions */
-  private detectOpts(): AnalyzeOptions { return { ...this.wallOpts, clear: this.storyCfg.clear }; }
+  /** bundled maps use their hand-traced walls; uploads use automatic detection */
+  private detectOpts(): AnalyzeOptions {
+    const tr = this.current && !this.current.src ? WALLS[this.current.id] : undefined;
+    if (tr) return { lines: tr.lines, thickness: tr.t };
+    return { ...this.wallOpts, clear: this.storyCfg.clear };
+  }
+
+  private syncWallSource() {
+    const traced = !!(this.current && !this.current.src && WALLS[this.current.id]);
+    $('secWalls').classList.toggle('traced', traced);
+    $('wallSource').textContent = traced
+      ? 'Walls on this map are traced from the art. Paint to add or remove walls.'
+      : 'Walls are detected automatically from the art. Tune detection below, then paint to fix the rest.';
+  }
 
   private wallState() {
     const g = this.scene.gridSize!;

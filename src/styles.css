@@ -163,3 +163,5 @@ button.danger { color: #ff8a8a; }
 .stepper button:hover { border-color: var(--gold); }
 #brushTarget button.on { border-color: var(--gold); }
 .label[data-hidden="1"] { display: none !important; }
+#secWalls.traced .auto-only { display: none; }
+#wallSource { margin: 0 0 6px; }

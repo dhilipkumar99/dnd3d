@@ -110,9 +110,10 @@
           <button data-brush="erase">Erase</button>
         </div>
         <label class="slider">Brush <input id="brushSize" type="range" min="0" max="8" value="3" /></label>
-        <label class="slider" title="How much of the art is read as wall">Detection <input id="wallTol" type="range" min="0.4" max="2" step="0.05" value="1" /></label>
+        <p class="hint" id="wallSource"></p>
+        <label class="slider auto-only" title="How much of the art is read as wall">Detection <input id="wallTol" type="range" min="0.4" max="2" step="0.05" value="1" /></label>
         <div class="row">
-          <label>Walls are
+          <label class="auto-only">Walls are
             <select id="polarity"><option value="">Auto</option><option value="light">Lighter</option><option value="dark">Darker</option></select>
           </label>
           <button id="wallReset" class="danger">Reset edits</button>

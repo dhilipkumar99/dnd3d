@@ -68,7 +68,7 @@ export const STORIES: Record<string, StoryConfig> = {
   smithy: one('Forge', 'Forges need tall smoke-filled rooms.', 1.3),
   sunken: one('Temple', 'Half-drowned halls.', 1.3),
   tannery: one('Tannery', 'Open vats and drying sheds.'),
-  tavern: { stories: 2, labels: ['Common room', 'Guest rooms'], why: 'The classic inn: drink downstairs, beds upstairs.', clear: [[0.37, 0.47, 0.67, 0.745], [0.4, 0.15, 0.53, 0.33], [0.55, 0.2, 0.72, 0.31]] },
+  tavern: { stories: 2, labels: ['Common room', 'Guest rooms'], why: 'The classic inn: drink downstairs, beds upstairs.' },
   theater: { stories: 2, labels: ['Stage & stalls', 'Balcony'], why: 'A balcony rings the auditorium, which stays double-height.', openLargest: 1 },
   thievesden: one('Den', 'A cellar hideout.'),
   treehouse: one('Platforms', 'Platforms in the canopy.'),

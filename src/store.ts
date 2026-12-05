@@ -38,8 +38,8 @@ function write(key: string, v: unknown) {
 export const store = {
   tokens: (map: string) => read<TokenData[]>(`tokens:${map}`, []),
   saveTokens: (map: string, t: TokenData[]) => write(`tokens:${map}`, t),
-  walls: (map: string) => read<WallState | null>(`walls:${map}`, null),
-  saveWalls: (map: string, s: WallState) => write(`walls:${map}`, s),
+  walls: (map: string) => read<WallState | null>(`walls2:${map}`, null),
+  saveWalls: (map: string, s: WallState) => write(`walls2:${map}`, s),
   view: () => read<Partial<ViewSettings>>('view', {}),
   saveView: (v: ViewSettings) => write('view', v),
   lastMap: () => read<string | null>('last', null),

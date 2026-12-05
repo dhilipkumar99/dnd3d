@@ -24,7 +24,7 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Edit a figure | Click it: rename it, change its side, size or paint, turn it (**Q**/**R**), copy it (**D**) or remove it (**Del**) |
 | Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
 | See through | *Wall opacity* (View) sets how translucent walls and upper floors are; 1 makes them solid. *Story height* sets the height of each level |
-| Fix walls & floors | **W** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. *Detection* and *Walls are* re-run the detector |
+| Fix walls & floors | **W** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |
 | Cameras | **H** angled, **T** top-down, **E** eye level on the selected figure, Spin |
 | Share a scene | Export / Import writes or reads a `.dnd3d.json` file with the figures and wall edits |
 
@@ -55,11 +55,18 @@ A top-down plan only shows one level, so upper floors are *deduced*:
 - An opaque ground: 2×2 particles per cell coloured from the art, plus prop relief and a slab skirt.
 - A translucent structure: wall columns through every storey, with darker feet and a beam line at each floor, plus the upper floors. Heights are stored in storey units, so the *Story height* slider never needs a rebuild. The shader fades the storeys above the one in view.
 
-Detection is heuristic. It's strong on drawn architecture (bathhouse, bank, guild,
-library, monastery, palace, prison, keep) and looser on organic maps (treehouse, sky
-dock, galleon). Footprints are rough where walls are very broken (villa, prison). The
-brush (walls and upper floors) is the intended fix. Per-map clean-up regions can also be
-listed in `src/data/stories.ts` (`clear`), as the tavern's common room is.
+### Walls
+
+All 57 bundled maps use walls traced by hand from the art, in `src/data/walls.ts`. Each
+trace is a set of polylines, rectangles and arcs in percent of the image. The analyser
+nudges each segment sideways onto the drawn wall band, so a trace only has to be close.
+
+Automatic detection (above) still runs for uploaded maps. An audit of all 57 bundled maps
+showed it isn't reliable on this art. It read wheat rows, crop beds, rails, snow and foam
+edges, pews and furniture as walls. It also missed walls on stone floors that match the
+walls (brewery, church, frost hall, bank). The brush fixes what remains on any map.
+Edits are stored per map under a new key, so edits painted over the old detection don't
+carry over.
 
 ## Develop
 

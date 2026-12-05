@@ -35,6 +35,15 @@ export interface AnalyzeOptions {
   wallFraction?: number;
   /** max colour distance (0..1.7) from the dominant wall colour; default 0.2 */
   materialTolerance?: number;
+  /**
+   * Hand-traced walls: polylines as flat [x0, y0, x1, y1, ...] in percent of the
+   * image width/height. When given they replace automatic detection.
+   */
+  lines?: number[][];
+  /** traced wall thickness in percent of the image width (default 1.7) */
+  thickness?: number;
+  /** only keep walls inside these boxes [x0, y0, x1, y1] (fractions) */
+  roi?: Seg[];
   /** regions (fractions of width/height) where detected walls are dropped */
   clear?: [number, number, number, number][];
   /** force light walls (drawn brighter than floor) or dark walls; default picks */
@@ -42,9 +51,11 @@ export interface AnalyzeOptions {
 }
 
 type Mask = Uint8Array;
+export type Seg = [number, number, number, number];
 
 /** rgb: w*h*3 bytes, one pixel per cell (the caller downsamples). */
 export function analyze(rgb: Uint8Array | Uint8ClampedArray, w: number, h: number, opts: AnalyzeOptions = {}): MapGrid {
+  if (opts.lines?.length) return finish(rgb, w, h, fromLines(rgb, w, h, opts.lines, opts.thickness ?? 1.7), opts);
   const n = w * h;
   const lum = new Float32Array(n);
   const sat = new Float32Array(n);
@@ -105,6 +116,31 @@ export function analyze(rgb: Uint8Array | Uint8ClampedArray, w: number, h: numbe
   let walls = keepLinear(close(pure, w, h, 1), w, h, minPx, minSpan);
   walls = keepLinear(walls, w, h, minPx, minSpan);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) walls[y * w + x] = 0;
+  return finish(rgb, w, h, walls, opts);
+}
+
+/** apply clean-up regions and compute prop relief */
+function finish(rgb: Uint8Array | Uint8ClampedArray, w: number, h: number, walls: Uint8Array, opts: AnalyzeOptions): MapGrid {
+  const n = w * h;
+  const longSide = Math.max(w, h);
+  const s = longSide / 288;
+  const lum = new Float32Array(n);
+  const sat = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const r = rgb[i * 3] / 255, g = rgb[i * 3 + 1] / 255, b = rgb[i * 3 + 2] / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    lum[i] = 0.3 * r + 0.59 * g + 0.11 * b;
+    sat[i] = (mx - mn) / (mx + 1e-5);
+  }
+  if (opts.roi?.length) {
+    const keep = new Uint8Array(n);
+    for (const [ax, ay, bx, by] of opts.roi) {
+      for (let y = Math.max(0, Math.floor(ay * h)); y < Math.min(h, Math.ceil(by * h)); y++) {
+        for (let x = Math.max(0, Math.floor(ax * w)); x < Math.min(w, Math.ceil(bx * w)); x++) keep[y * w + x] = 1;
+      }
+    }
+    for (let i = 0; i < n; i++) if (!keep[i]) walls[i] = 0;
+  }
   for (const [ax, ay, bx, by] of opts.clear ?? []) {
     for (let y = Math.floor(ay * h); y < Math.ceil(by * h); y++) for (let x = Math.floor(ax * w); x < Math.ceil(bx * w); x++) walls[y * w + x] = 0;
   }
@@ -280,4 +316,58 @@ function materialFilter(m: Mask, rgb: Uint8Array | Uint8ClampedArray, w: number,
     if (m[i] && Math.hypot(ch[0][i] - c[0], ch[1][i] - c[1], ch[2][i] - c[2]) <= tol) o[i] = 1;
   }
   return o;
+}
+
+// ───────────────────────── hand-traced walls ─────────────────────────
+
+/**
+ * Rasterise traced polylines. Each segment is nudged up to two cells sideways to
+ * sit on the most uniform band nearby (the drawn wall), so tracing only has to be
+ * close.
+ */
+function fromLines(rgb: Uint8Array | Uint8ClampedArray, w: number, h: number, lines: number[][], thickness: number): Uint8Array {
+  const n = w * h;
+  const ch = [0, 1, 2].map((k) => { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = rgb[i * 3 + k] / 255; return blur1(f, w, h, 1); });
+  const at = (x: number, y: number) => { const i = clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1); return [ch[0][i], ch[1][i], ch[2][i]]; };
+  const out = new Uint8Array(n);
+  const half = Math.max(1, (thickness / 100) * w / 2);
+  for (const pl of lines) {
+    for (let k = 0; k + 3 < pl.length; k += 2) {
+      const x0 = pl[k] / 100 * w, y0 = pl[k + 1] / 100 * h, x1 = pl[k + 2] / 100 * w, y1 = pl[k + 3] / 100 * h;
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      if (len < 0.5) continue;
+      const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+      const steps = Math.max(2, Math.ceil(len * 2));
+      const spread = (d: number) => {
+        const pts: number[][] = [];
+        let r = 0, g = 0, b = 0;
+        for (let q = 1; q < steps; q++) {
+          const t = q / steps;
+          const p = at(x0 + (x1 - x0) * t + nx * d, y0 + (y1 - y0) * t + ny * d);
+          pts.push(p); r += p[0]; g += p[1]; b += p[2];
+        }
+        r /= pts.length; g /= pts.length; b /= pts.length;
+        const ds = pts.map((p) => Math.hypot(p[0] - r, p[1] - g, p[2] - b)).sort((u, v) => u - v);
+        return ds[Math.floor(ds.length / 2)];
+      };
+      let bestD = 0;
+      if (len > 6) {
+        const s0 = spread(0);
+        let best = s0;
+        for (const d of [-2, -1, 1, 2]) { const sd = spread(d); if (sd < best * 0.85 && sd < best) { best = sd; bestD = d; } }
+      }
+      const ext = half * 0.6; // extend ends so corners join
+      const ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+      const ax = x0 - ux * ext + nx * bestD, ay = y0 - uy * ext + ny * bestD;
+      const L = len + ext * 2;
+      for (let q = 0; q <= Math.ceil(L * 2); q++) {
+        const t = q / 2;
+        for (let o = -half; o <= half; o += 0.5) {
+          const x = Math.round(ax + ux * t + nx * o), y = Math.round(ay + uy * t + ny * o);
+          if (x >= 0 && y >= 0 && x < w && y < h) out[y * w + x] = 1;
+        }
+      }
+    }
+  }
+  return out;
 }

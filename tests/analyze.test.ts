@@ -77,3 +77,19 @@ describe('rle', () => {
     expect(unrle(r, a.length)).toEqual(a);
   });
 });
+
+import { WALLS } from '../src/data/walls';
+import { STORIES } from '../src/data/stories';
+
+describe('traced walls', () => {
+  it('every bundled map has a trace', () => {
+    for (const id of Object.keys(STORIES)) expect(WALLS[id], id).toBeTruthy();
+  });
+  it('rasterises a traced rectangle onto the grid', () => {
+    const w = 100, h = 80;
+    const rgb = new Uint8Array(w * h * 3).fill(120);
+    const g = analyze(rgb, w, h, { lines: [[10, 10, 90, 10, 90, 90, 10, 90, 10, 10]], thickness: 2 });
+    expect(g.autoWalls[Math.round(0.1 * h) * w + 50]).toBe(1); // on the top edge
+    expect(g.autoWalls[Math.round(0.5 * h) * w + 50]).toBe(0); // room interior stays floor
+  });
+});
