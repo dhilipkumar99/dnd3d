@@ -20,16 +20,16 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Action | How |
 | --- | --- |
 | Pick a map | Click the title (top left) or press **M**. 57 maps ship with the site, or upload your own image |
-| Orbit / pan / zoom | Left-drag / right-drag / scroll. Hold the **arrow keys** to pan |
+| Orbit / pan / zoom | Left-drag / right-drag / scroll. Hold the **arrow keys** or **W A S D** to pan |
 | Place figures | Pick **Friendly** (**F**) or **Enemy** (**X**), choose a size, then click the board |
 | Move a figure | Drag it across the floor, or select it and drag the **X / Y / Z** gizmo arrows (red east–west, green up–down, blue north–south), as in brainiact's scalpel. The *Selected* panel has X/Y/Z sliders in feet. **Shift+arrows** move it a square; **Alt+↑/↓** raise or lower it (flying, on a ledge) |
 | Resize a figure | The **⤢** slider in *Selected* scales that one figure from 0.25× to 4× on top of its size class (double-click resets to 1×) |
 | Turn a figure | Select it and switch the handles to **Turn** (**G**), then drag the ring; or use the facing slider, or **Q** / **R** (45°, Shift for 15°) |
 | Delete a figure | Hover it and click the small trash icon by its name, or **Del**, or *Remove* |
-| Edit a figure | Click it: rename it, change its side or size, move or turn it, copy it (**D**) or remove it (**Del**) |
+| Edit a figure | Click it: rename it, change its side or size, move or turn it, copy it (**C**) or remove it (**Del**) |
 | Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
 | See through | *Wall opacity* (View) sets how ghostly walls and upper floors are. The default is see-through, and 1 makes them solid with true colours. *Story height* sets the height of each level |
-| Fix walls & floors | **W** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |
+| Fix walls & floors | **B** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |
 | Clean view | The **eye** button (top right) or **U** hides every panel and label; click it again to bring them back |
 | Cameras | **H** angled, **T** top-down, **E** eye level on the selected figure, Spin |
 | Share a scene | Export / Import writes or reads a `.dnd3d.json` file with the figures and wall edits |

@@ -16,6 +16,9 @@ const ICONS: Record<Allegiance, string> = {
   enemy: '<path d="M10 3l3.2 4.2h5.6L22 3l.6 5.2-2.2 2.6a4.4 4.4 0 0 1-8.8 0L9.4 8.2ZM8.5 12.5l7.5 1.6 7.5-1.6 2 7.5-3.5 1.2V29h-3.3v-6h-5.4v6H10v-7.8L6.5 20Zm18-7.5 1.6.4-1.4 10.6h2.6l-1 3.4h-2.8Z"/>',
 };
 
+/** W A S D pan the camera, as the arrow keys do */
+const WASD: Record<string, string> = { w: 'arrowup', a: 'arrowleft', s: 'arrowdown', d: 'arrowright' };
+
 export class App {
   private scene: MapScene;
   private maps: MapInfo[] = [];
@@ -322,7 +325,11 @@ export class App {
     };
 
     window.addEventListener('keydown', (e) => this.key(e));
-    window.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) this.scene.setPanKey(e.key.toLowerCase(), false); });
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k.startsWith('arrow')) this.scene.setPanKey(k, false);
+      else if (WASD[k]) this.scene.setPanKey(WASD[k], false);
+    });
     window.addEventListener('blur', () => this.scene.clearPanKeys());
     window.addEventListener('beforeunload', () => this.flushSaves());
     window.addEventListener('hashchange', () => {
@@ -336,12 +343,15 @@ export class App {
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     const id = this.scene.selectedId;
+    // W A S D pan like the arrow keys
+    const wasd = WASD[e.key.toLowerCase()];
+    if (wasd && !e.metaKey && !e.ctrlKey && !e.altKey) { this.scene.setPanKey(wasd, true); e.preventDefault(); return; }
     switch (e.key.toLowerCase()) {
       case 'v': this.setMode('select'); break;
       case 'p': this.pickKind(this.placeSide); break;
       case 'f': this.pickKind('friendly'); break;
       case 'x': this.pickKind('enemy'); break;
-      case 'w': this.setMode('walls'); break;
+      case 'b': this.setMode('walls'); break;
       case 'm': $('mapsToggle').click(); break;
       case 'u': this.toggleUi(); break;
       case 'h': this.scene.home(); break;
@@ -350,7 +360,7 @@ export class App {
       case 'q': this.rotateSelected((e.shiftKey ? 1 : 3) * Math.PI / 12); break;
       case 'r': this.rotateSelected((e.shiftKey ? -1 : -3) * Math.PI / 12); break;
       case 'g': this.setGizmoMode(this.scene.gizmoMode === 'rotate' ? 'translate' : 'rotate'); break;
-      case 'd': this.duplicateSelected(); break;
+      case 'c': if (!e.metaKey && !e.ctrlKey) this.duplicateSelected(); break;
       case '[': case 'pagedown': this.scene.setFocus(this.scene.focus - 1); this.renderStories(); break;
       case ']': case 'pageup': this.scene.setFocus(this.scene.focus + 1); this.renderStories(); break;
       case '1': case '2': case '3': case '4': case '5': case '6': this.scene.setFocus(Number(e.key) - 1); this.renderStories(); break;
