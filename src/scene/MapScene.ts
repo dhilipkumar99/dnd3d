@@ -7,7 +7,11 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { analyze, type AnalyzeOptions, type MapGrid } from '../map/analyze';
 import { buildFloor, buildStructure } from '../map/build';
 import { planStories, type StoryPlan } from '../map/stories';
-import { dustVert, glowFrag, mapFrag, mapVert, ringFrag, ringVert, structFrag, structVert } from './shaders';
+import { dustVert, forestVert, glowFrag, mapFrag, mapVert, ringFrag, ringVert, skyFrag, skyVert, structFrag, structVert } from './shaders';
+import { buildForest } from './forest';
+
+const HORIZON = new THREE.Color('#33463b');
+const ZENITH = new THREE.Color('#0e1a26');
 import { AURA, Token, type Allegiance, type TokenData } from './tokens';
 
 export type Mode = 'select' | 'place' | 'walls';
@@ -57,6 +61,8 @@ export class MapScene {
   focus = 0;
   hideAbove = false;
   private dust?: THREE.Points;
+  private forest?: THREE.Points;
+  private forestMat: THREE.ShaderMaterial;
   private dustMat: THREE.ShaderMaterial;
   private introStart = -1;
   private span = 300;
@@ -79,6 +85,8 @@ export class MapScene {
   private gizmo: TransformControls;
   private anchor = new THREE.Object3D();
   private gizmoDragging = false;
+  /** move (x/y/z arrows) or turn (a yaw ring) */
+  gizmoMode: 'translate' | 'rotate' = 'translate';
   /** figure under the pointer, which gets the trash button */
   private hovered: Token | null = null;
   private trash: HTMLButtonElement;
@@ -105,7 +113,7 @@ export class MapScene {
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setClearColor(0x010103, 1);
+    this.renderer.setClearColor(HORIZON, 1);
     this.renderer.toneMapping = THREE.NoToneMapping;
     host.appendChild(this.renderer.domElement);
     this.shared.uPixelRatio.value = this.renderer.getPixelRatio();
@@ -119,7 +127,14 @@ export class MapScene {
     this.controls.autoRotateSpeed = 0.5;
     this.controls.addEventListener('start', () => { this.camAnim = null; });
 
-    this.scene.fog = new THREE.FogExp2(0x010103, 0.0009);
+    // twilight sky over the forest
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), new THREE.ShaderMaterial({
+      vertexShader: skyVert, fragmentShader: skyFrag, side: THREE.BackSide, depthWrite: false,
+      uniforms: { uHorizon: { value: HORIZON }, uZenith: { value: ZENITH }, uGround: { value: new THREE.Color('#121a14') } },
+    }));
+    sky.renderOrder = -10;
+    sky.frustumCulled = false;
+    this.scene.add(sky);
     this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2018, 1.6));
     const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
     sun.position.set(-1, 2, 1.2);
@@ -148,6 +163,14 @@ export class MapScene {
         uIntro: this.mapMat.uniforms.uIntro, uScanZ: this.mapMat.uniforms.uScanZ,
         uStoryH: { value: 20 }, uLayers: { value: WALL_LAYERS }, uSize: { value: 0.8 }, uSlabSize: { value: 1.5 },
         uOpacity: { value: 0.1 }, uSlabOpacity: { value: 0.13 }, uFocus: { value: 0 }, uGhost: { value: 0.07 }, uTint: { value: 1 },
+      },
+    });
+    this.forestMat = new THREE.ShaderMaterial({
+      vertexShader: forestVert, fragmentShader: mapFrag,
+      uniforms: {
+        uTime: this.shared.uTime, uPixelRatio: this.shared.uPixelRatio, uScale: this.shared.uScale,
+        uCam: { value: new THREE.Vector3() }, uHalf: { value: new THREE.Vector2(1, 1) }, uFeather: { value: 20 },
+        uFogColor: { value: HORIZON }, uFogDensity: { value: 0.001 },
       },
     });
     this.dustMat = new THREE.ShaderMaterial({
@@ -246,10 +269,29 @@ export class MapScene {
     this.structMat.uniforms.uFocus.value = this.focus;
     this.span = Math.max(w, h);
     this.square = Math.min(w, h) / 24;
+    this.buildForest(w, h);
     this.applyStoryHeight();
     this.composeWalls();
     this.rebuild(true);
     this.home(false);
+  }
+
+  private buildForest(w: number, h: number) {
+    const f = buildForest(w, h, this.square);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(f.position, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(f.color, 3));
+    g.setAttribute('aSize', new THREE.BufferAttribute(f.size, 1));
+    g.setAttribute('aRand', new THREE.BufferAttribute(f.rand, 1));
+    g.setAttribute('aAnchor', new THREE.BufferAttribute(f.anchor, 3));
+    if (this.forest) { this.forest.geometry.dispose(); this.scene.remove(this.forest); }
+    this.forest = new THREE.Points(g, this.forestMat);
+    this.forest.frustumCulled = false;
+    this.scene.add(this.forest);
+    const u = this.forestMat.uniforms;
+    u.uHalf.value.set(w / 2 + this.square * 4, h / 2 + this.square * 4);
+    u.uFeather.value = this.square * 4;
+    u.uFogDensity.value = 0.42 / Math.max(w, h);
   }
 
   /** re-run wall detection with new options, keeping the user's edits */
@@ -514,7 +556,17 @@ export class MapScene {
 
   private syncAnchor() {
     const t = this.selected;
-    if (t) this.anchor.position.set(t.data.x, t.group.position.y + t.midY, t.data.z);
+    if (!t) return;
+    this.anchor.position.set(t.data.x, t.group.position.y + t.midY, t.data.z);
+    this.anchor.rotation.set(0, t.data.rot, 0);
+  }
+
+  /** switch the gizmo between moving and turning the selected figure */
+  setGizmoMode(m: 'translate' | 'rotate') {
+    this.gizmoMode = m;
+    this.gizmo.setMode(m);
+    this.gizmo.showX = this.gizmo.showZ = m === 'translate';
+    this.gizmo.setSize(m === 'rotate' ? 1.1 : 0.8);
   }
 
   /** highest a figure may be raised above its floor */
@@ -523,6 +575,13 @@ export class MapScene {
   private anchorMoved() {
     const t = this.selected;
     if (!t || !this.grid) return;
+    if (this.gizmoMode === 'rotate') {
+      const e = new THREE.Euler().setFromQuaternion(this.anchor.quaternion, 'YXZ');
+      t.data.rot = e.y;
+      t.sync();
+      this.onSelect?.({ ...t.data });
+      return;
+    }
     const g = this.grid, a = this.anchor.position;
     t.data.x = THREE.MathUtils.clamp(a.x, -g.w / 2, g.w / 2);
     t.data.z = THREE.MathUtils.clamp(a.z, -g.h / 2, g.h / 2);
@@ -823,6 +882,7 @@ export class MapScene {
       if (a.t >= 1) this.camAnim = null;
     }
     this.controls.update();
+    this.forestMat.uniforms.uCam.value.copy(this.camera.position);
     for (const tok of this.tokens.values()) tok.tick(dt, t);
     if (this.selected && !this.gizmoDragging) this.syncAnchor();
     this.composer.render();

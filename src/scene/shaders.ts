@@ -257,3 +257,72 @@ export const figureVert = /* glsl */ `
     gl_PointSize = min(uSize * mix(1.0, 1.6, aGlow) * uPixelRatio * (uScale / -mv.z) * (0.85 + 0.3 * aRand), 40.0 * uPixelRatio);
   }
 `;
+
+// ── the forest around the board ──
+// Trees whose canopy would hide the board from the camera are cut away (a dithered
+// fade), so the forest frames the map from any angle without blocking it.
+export const forestVert = /* glsl */ `
+  attribute vec3 color;
+  attribute float aSize;
+  attribute float aRand;
+  attribute vec3 aAnchor;
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform float uScale;
+  uniform vec3 uCam;
+  uniform vec2 uHalf;
+  uniform float uFeather;
+  uniform vec3 uFogColor;
+  uniform float uFogDensity;
+  varying vec3 vColor;
+
+  void main() {
+    vec3 p = position;
+    if (aAnchor.y > -1000.0) {
+      // canopies sway a little
+      float sway = sin(uTime * 0.7 + aAnchor.x * 0.05 + aAnchor.z * 0.03) * max(0.0, p.y - aAnchor.y + 8.0) * 0.006;
+      p.x += sway;
+      // would the canopy hide the board? follow the ray from the camera through it
+      float occl = 0.0;
+      if (uCam.y > aAnchor.y + 0.5) {
+        float t = uCam.y / (uCam.y - aAnchor.y);
+        vec2 hit = uCam.xz + t * (aAnchor.xz - uCam.xz);
+        vec2 q = abs(hit) - uHalf;
+        occl = 1.0 - smoothstep(0.0, uFeather, max(q.x, q.y));
+      }
+      if (occl > aRand * 0.9 + 0.05) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+    }
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float d = length(mv.xyz);
+    float fog = 1.0 - exp(-pow(d * uFogDensity, 2.0));
+    float tw = 0.94 + 0.06 * sin(uTime * 1.3 + aRand * 50.0);
+    vColor = mix(color * tw, uFogColor, clamp(fog, 0.0, 1.0));
+    gl_PointSize = min(aSize * uPixelRatio * (uScale / -mv.z) * (0.8 + 0.4 * aRand), 64.0 * uPixelRatio);
+  }
+`;
+
+export const skyVert = /* glsl */ `
+  varying vec3 vDir;
+  void main() {
+    vDir = normalize(position);
+    vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = p.xyww;
+  }
+`;
+
+export const skyFrag = /* glsl */ `
+  uniform vec3 uHorizon;
+  uniform vec3 uZenith;
+  uniform vec3 uGround;
+  varying vec3 vDir;
+  void main() {
+    float y = vDir.y;
+    vec3 c = mix(uHorizon, uZenith, smoothstep(0.0, 0.6, y));
+    c = mix(c, uGround, smoothstep(0.0, -0.15, y));
+    // a faint warm glow low in the west, like the last light through the trees
+    float glow = pow(max(0.0, dot(normalize(vec3(-0.8, 0.12, -0.6)), vDir)), 6.0);
+    c += vec3(0.32, 0.22, 0.12) * glow * 0.35;
+    gl_FragColor = vec4(c, 1.0);
+  }
+`;

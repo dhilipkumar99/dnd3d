@@ -183,3 +183,5 @@ button.danger { color: #ff8a8a; }
   will-change: transform; transition: background .12s, color .12s, border-color .12s;
 }
 .trash:hover { background: #d9343f; border-color: #ff6b75; color: #fff; }
+.ax-r b { color: #f2c14e; } .ax-r input { accent-color: #f2c14e; }
+#gizmoMode { margin-top: 8px; }

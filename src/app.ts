@@ -164,6 +164,8 @@ export class App {
     set('selX', -b.w / 2, b.w / 2, t.x, ft(t.x + b.w / 2));
     set('selY', 0, b.maxY, t.y ?? 0, ft(t.y ?? 0));
     set('selZ', -b.h / 2, b.h / 2, t.z, ft(t.z + b.h / 2));
+    const deg = Math.round(((((t.rot * 180) / Math.PI) % 360) + 360) % 360) % 360;
+    set('selR', 0, 359, deg, `${deg}°`);
   }
 
   private renderRoster() {
@@ -232,6 +234,14 @@ export class App {
         if (t) this.showPosition(t);
       };
     }
+    $('selR').oninput = (e) => {
+      const id = sel();
+      if (!id) return;
+      this.scene.updateToken(id, { rot: (Number((e.target as HTMLInputElement).value) * Math.PI) / 180 });
+      const t = this.scene.tokenList().find((x) => x.id === id);
+      if (t) this.showPosition(t);
+    };
+    this.segHandler('gizmoMode', (v) => this.setGizmoMode(v as 'translate' | 'rotate'), 'gizmo');
     $('selRotL').onclick = () => this.rotateSelected(Math.PI / 4);
     $('selRotR').onclick = () => this.rotateSelected(-Math.PI / 4);
     $('selDup').onclick = () => this.duplicateSelected();
@@ -316,8 +326,9 @@ export class App {
       case 'h': this.scene.home(); break;
       case 't': this.scene.top(); break;
       case 'e': this.scene.low(); break;
-      case 'q': this.rotateSelected(Math.PI / 4); break;
-      case 'r': this.rotateSelected(-Math.PI / 4); break;
+      case 'q': this.rotateSelected((e.shiftKey ? 1 : 3) * Math.PI / 12); break;
+      case 'r': this.rotateSelected((e.shiftKey ? -1 : -3) * Math.PI / 12); break;
+      case 'g': this.setGizmoMode(this.scene.gizmoMode === 'rotate' ? 'translate' : 'rotate'); break;
       case 'd': this.duplicateSelected(); break;
       case '[': case 'pagedown': this.scene.setFocus(this.scene.focus - 1); this.renderStories(); break;
       case ']': case 'pageup': this.scene.setFocus(this.scene.focus + 1); this.renderStories(); break;
@@ -346,10 +357,17 @@ export class App {
       : 'Pick Friendly (F) or Enemy (X), then click the map. Drag figures to move them.';
   }
 
+  private setGizmoMode(m: 'translate' | 'rotate') {
+    this.scene.setGizmoMode(m);
+    this.setSeg('gizmoMode', m, 'gizmo');
+  }
+
   private rotateSelected(a: number) {
     const id = this.scene.selectedId;
     const t = this.scene.tokenList().find((x) => x.id === id);
-    if (t) this.scene.updateToken(t.id, { rot: t.rot + a });
+    if (!t) return;
+    this.scene.updateToken(t.id, { rot: t.rot + a });
+    this.showPosition({ ...t, rot: t.rot + a });
   }
 
   private duplicateSelected() {

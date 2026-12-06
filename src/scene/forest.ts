@@ -1,0 +1,198 @@
+// A thick forest around the board, made of particles like the map itself: a mossy
+// forest floor that rises into low hills, conifers and broadleaf trees, and
+// undergrowth. Units are grid cells, the board spans x in [-w/2, w/2], z in [-h/2, h/2].
+
+export interface ForestPoints {
+  position: Float32Array;
+  color: Float32Array;
+  /** world point size */
+  size: Float32Array;
+  rand: Float32Array;
+  /** tree canopy centre (for the camera cutaway); y < -1e3 means never cut */
+  anchor: Float32Array;
+  count: number;
+}
+
+function mulberry32(a: number) {
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hash(x: number, y: number) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function vnoise(x: number, y: number) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const fbm = (x: number, y: number) => vnoise(x, y) * 0.55 + vnoise(x * 2.1, y * 2.1) * 0.3 + vnoise(x * 4.3, y * 4.3) * 0.15;
+
+class Out {
+  pos: number[] = []; col: number[] = []; size: number[] = []; rand: number[] = []; anc: number[] = [];
+  constructor(private rng: () => number) {}
+  push(x: number, y: number, z: number, r: number, g: number, b: number, s: number, a: [number, number, number]) {
+    this.pos.push(x, y, z); this.col.push(r, g, b); this.size.push(s); this.rand.push(this.rng()); this.anc.push(a[0], a[1], a[2]);
+  }
+}
+
+const NEVER: [number, number, number] = [0, -1e4, 0];
+
+export function buildForest(w: number, h: number, square: number, seed = 7): ForestPoints {
+  const rng = mulberry32(seed);
+  const out = new Out(rng);
+  const span = Math.max(w, h);
+  const R = span * 1.6;
+  const hx = w / 2, hz = h / 2;
+  const sq = square;
+  /** distance outside the board rectangle */
+  const outside = (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x) - hx), Math.max(0, Math.abs(z) - hz));
+  const ground = (x: number, z: number) => {
+    const d = outside(x, z);
+    const hill = Math.pow(Math.min(1, Math.max(0, (d - span * 0.12) / (R - span * 0.3))), 1.6) * sq * 9;
+    return -0.6 + hill + (fbm(x / (sq * 6), z / (sq * 6)) - 0.5) * sq * 0.9 * Math.min(1, d / (sq * 3));
+  };
+
+  // ── forest floor: dense at the board's edge, coarser further out ──
+  const base = 1.6;
+  for (let z = -R; z <= R; z += base) for (let x = -R; x <= R; x += base) {
+    const jx = x + (rng() - 0.5) * base, jz = z + (rng() - 0.5) * base;
+    const r = Math.hypot(jx, jz);
+    if (r > R) continue;
+    const d = outside(jx, jz);
+    if (d <= 0.2) continue;
+    const s = base * (1 + d / (span * 0.35));
+    if (rng() > (base / s) ** 2) continue;
+    const n = fbm(jx / (sq * 3), jz / (sq * 3));
+    const moss = fbm(jx / (sq * 1.1) + 9, jz / (sq * 1.1));
+    // moss greens, leaf litter browns, darker in hollows
+    let cr = 0.1 + 0.1 * n, cg = 0.17 + 0.14 * moss, cb = 0.08 + 0.04 * n;
+    if (moss < 0.42) { cr = 0.2 + 0.08 * n; cg = 0.15 + 0.06 * n; cb = 0.08; }
+    const k = 0.75 + 0.35 * rng();
+    out.push(jx, ground(jx, jz), jz, cr * k, cg * k, cb * k, s * 1.35, NEVER);
+  }
+
+  // ── trees: Poisson-ish scatter in the band around the board ──
+  const trees: [number, number, number][] = [];
+  const minGap = sq * 2.4;
+  const cell = minGap;
+  const grid = new Map<string, number[]>();
+  const key = (x: number, z: number) => `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+  for (let tries = 0; tries < 60000; tries++) {
+    const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * R;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const d = outside(x, z);
+    if (d < sq * 1.2) continue;
+    // a ragged tree line: thinner close to the board, solid further out
+    const want = Math.min(1, (d - sq * 1.2) / (sq * 5)) * (0.55 + 0.45 * fbm(x / (sq * 8), z / (sq * 8)));
+    if (rng() > want) continue;
+    const gap = minGap * (1 + d / (span * 1.2));
+    const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
+    let ok = true;
+    const reach = Math.ceil(gap / cell);
+    for (let dz = -reach; dz <= reach && ok; dz++) for (let dx = -reach; dx <= reach && ok; dx++) {
+      const list = grid.get(`${cx + dx},${cz + dz}`);
+      if (list) for (const ti of list) {
+        const t = trees[ti];
+        if (Math.hypot(t[0] - x, t[1] - z) < gap) { ok = false; break; }
+      }
+    }
+    if (!ok) continue;
+    const k = key(x, z);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k)!.push(trees.length);
+    trees.push([x, z, 1 + d / (span * 0.9)]);
+  }
+
+  const SUN = [-0.45, 0.75, 0.48];
+  for (const [x, z, far] of trees) {
+    const gy = ground(x, z);
+    const conifer = rng() < 0.62;
+    const ps = sq * 0.33 * Math.min(1.8, far);
+    const thin = 1 / Math.min(2.2, far * far);
+    if (conifer) {
+      const H = sq * (8 + rng() * 7);
+      const Rb = H * (0.22 + rng() * 0.06);
+      const c0 = H * (0.12 + rng() * 0.06);
+      const anchor: [number, number, number] = [x, gy + H * 0.55, z];
+      const hue = rng();
+      const n = Math.floor((520 + H * 4) * thin);
+      for (let i = 0; i < n; i++) {
+        const t = Math.pow(rng(), 0.8);
+        const y = c0 + t * (H - c0);
+        const tier = 0.72 + 0.28 * ((t * (5 + hue * 2)) % 1);
+        const rad = Rb * (1 - t) * tier;
+        const a = rng() * Math.PI * 2;
+        const rr = rad * Math.sqrt(0.55 + 0.45 * rng());
+        const px = Math.cos(a) * rr, pz = Math.sin(a) * rr;
+        const lit = 0.55 + 0.45 * Math.max(0, (Math.cos(a) * SUN[0] + Math.sin(a) * SUN[2]) * 0.7 + SUN[1] * t * 0.6);
+        const inner = rr / Math.max(rad, 1e-3);
+        const g = (0.16 + 0.08 * hue) * lit * (0.6 + 0.4 * inner);
+        out.push(x + px, gy + y, z + pz, g * 0.42, g, g * (0.55 + 0.2 * hue), ps, anchor);
+      }
+      const tn = Math.floor(24 * thin) + 4;
+      for (let i = 0; i < tn; i++) {
+        const y = rng() * c0 * 1.3, a = rng() * Math.PI * 2, r = sq * 0.22;
+        out.push(x + Math.cos(a) * r, gy + y, z + Math.sin(a) * r, 0.2, 0.13, 0.08, ps * 0.8, anchor);
+      }
+    } else {
+      const H = sq * (6 + rng() * 5);
+      const crownY = H * 0.68;
+      const anchor: [number, number, number] = [x, gy + crownY, z];
+      const blobs = 3 + Math.floor(rng() * 4);
+      const tint = rng();
+      const n = Math.floor((560 + H * 4) * thin);
+      const bl: [number, number, number, number][] = [];
+      for (let b = 0; b < blobs; b++) {
+        const a = rng() * Math.PI * 2, r = sq * (0.4 + rng() * 1.4);
+        bl.push([Math.cos(a) * r, crownY + (rng() - 0.3) * sq * 1.6, Math.sin(a) * r, sq * (1.5 + rng() * 1.4)]);
+      }
+      for (let i = 0; i < n; i++) {
+        const b = bl[Math.floor(rng() * blobs)];
+        const u = rng() * 2 - 1, a = rng() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+        const nx = s * Math.cos(a), ny = u, nz = s * Math.sin(a);
+        const depth = 0.7 + 0.3 * Math.sqrt(rng());
+        const px = b[0] + nx * b[3] * depth, py = b[1] + ny * b[3] * 0.8 * depth, pz = b[2] + nz * b[3] * depth;
+        const lit = 0.5 + 0.5 * Math.max(0, nx * SUN[0] + ny * SUN[1] + nz * SUN[2]);
+        const g = (0.2 + 0.08 * tint) * lit * (0.7 + 0.3 * depth);
+        out.push(x + px, gy + py, z + pz, g * (0.5 + 0.25 * tint), g, g * 0.35, ps * 1.05, anchor);
+      }
+      const tn = Math.floor(40 * thin) + 6;
+      for (let i = 0; i < tn; i++) {
+        const y = rng() * crownY, a = rng() * Math.PI * 2, r = sq * 0.3 * (1 - (y / crownY) * 0.4);
+        out.push(x + Math.cos(a) * r, gy + y, z + Math.sin(a) * r, 0.24, 0.16, 0.1, ps * 0.85, anchor);
+      }
+    }
+  }
+
+  // ── undergrowth: bushes and ferns between the trees and along the board's edge ──
+  for (let tries = 0, made = 0; tries < 20000 && made < 1400; tries++) {
+    const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * R * 0.85;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const d = outside(x, z);
+    if (d < sq * 0.4) continue;
+    made++;
+    const gy = ground(x, z);
+    const br = sq * (0.4 + rng() * 0.8);
+    const tint = rng();
+    const n = Math.floor(30 + br * 4);
+    for (let i = 0; i < n; i++) {
+      const u = rng(), aa = rng() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+      const px = s * Math.cos(aa) * br, py = u * br * 0.75, pz = s * Math.sin(aa) * br;
+      const g = (0.16 + 0.12 * tint) * (0.6 + 0.4 * u);
+      out.push(x + px, gy + py, z + pz, g * (0.55 + 0.3 * tint), g, g * 0.4, sq * 0.3, NEVER);
+    }
+  }
+
+  const count = out.size.length;
+  return {
+    position: new Float32Array(out.pos), color: new Float32Array(out.col), size: new Float32Array(out.size),
+    rand: new Float32Array(out.rand), anchor: new Float32Array(out.anc), count,
+  };
+}

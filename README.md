@@ -23,8 +23,9 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Orbit / pan / zoom | Left-drag / right-drag / scroll |
 | Place figures | Pick **Friendly** (**F**) or **Enemy** (**X**), choose a size, then click the board |
 | Move a figure | Drag it across the floor, or select it and drag the **X / Y / Z** gizmo arrows (red east–west, green up–down, blue north–south), as in brainiact's scalpel. The *Selected* panel has X/Y/Z sliders in feet. **Arrow keys** move it a square; **Shift+↑/↓** raise or lower it (flying, on a ledge) |
+| Turn a figure | Select it and switch the handles to **Turn** (**G**), then drag the ring; or use the facing slider, or **Q** / **R** (45°, Shift for 15°) |
 | Delete a figure | Hover it and click the small trash icon by its name, or **Del**, or *Remove* |
-| Edit a figure | Click it: rename it, change its side or size, turn it (**Q**/**R**), copy it (**D**) or remove it (**Del**) |
+| Edit a figure | Click it: rename it, change its side or size, move or turn it, copy it (**D**) or remove it (**Del**) |
 | Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
 | See through | *Wall opacity* (View) sets how ghostly walls and upper floors are. The default is see-through, and 1 makes them solid with true colours. *Story height* sets the height of each level |
 | Fix walls & floors | **W** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |
@@ -57,6 +58,15 @@ A top-down plan only shows one level, so upper floors are *deduced*:
 
 - An opaque ground: 2×2 particles per cell coloured from the art, plus prop relief and a slab skirt.
 - A ghostly structure: wall columns through every storey, plus the upper floors. Wall faces are faint and washed toward a pale spectral blue. Wall tops and floor lines glow as crisp outlines, so every room stays readable through the walls. Heights are stored in storey units, so the *Story height* slider never needs a rebuild. The shader fades the storeys above the one in view.
+
+### The forest
+
+`src/scene/forest.ts` surrounds every map with a thick particle forest: a mossy floor
+that rises into low hills, a ragged tree line of conifers (tiered cones) and broadleaf
+trees (clustered crowns), and undergrowth. It sits under a twilight sky dome and fades
+into mist with distance. Any tree whose canopy would hide the board from the camera is
+cut away with a dithered fade (`forestVert` follows the ray from the camera through each
+canopy to the ground). So the forest frames the map from any angle without covering it.
 
 ### Figures
 
