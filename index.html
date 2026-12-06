@@ -36,16 +36,13 @@
 
     <aside id="maps" class="drawer" hidden>
       <div class="drawer-head">
-        <input id="mapSearch" type="search" placeholder="Search maps…" autocomplete="off" />
+        <input id="mapSearch" type="search" placeholder="Search all 116 maps…" autocomplete="off" />
         <label class="upload" title="Use your own top-down map image">
           <input id="upload" type="file" accept="image/*" hidden />Upload
         </label>
       </div>
-      <div class="seg map-tabs" id="mapTabs" role="tablist">
-        <button data-cat="buildings" title="Floor plans: taverns, keeps, temples…">Buildings <i></i></button>
-        <button data-cat="terrain" title="Outdoor battlefields: forests, rivers, cliffs, snow, desert…">Terrain <i></i></button>
-      </div>
-      <div id="mapGrid" class="map-grid"></div>
+      <div id="mapCats" class="map-cats"></div>
+      <div id="mapGrid" class="map-grid" hidden></div>
     </aside>
 
     <aside class="panel" id="panel">

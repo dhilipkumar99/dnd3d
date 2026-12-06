@@ -21,7 +21,7 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 
 | Action | How |
 | --- | --- |
-| Pick a map | Click the title (top left) or press **M**. The **Buildings** tab has 57 floor plans and the **Terrain** tab 59 outdoor battlefields. Or upload your own image (read as a building) |
+| Pick a map | Click the title (top left) or press **M**. The drawer lists **Buildings** (57 floor plans in 7 groups, such as Taverns & Trade or Dungeons & Lairs) and **Terrain** (59 outdoor battlefields in 10 groups, such as Forests, Coasts & Islands or Snow & Ice) as small tabs. Every tab starts closed. Click one to show its maps and again to close it, or search all maps by name. A dot marks the group of the map in view. You can also upload your own image (read as a building) |
 | Orbit / pan / zoom | Left-drag / right-drag / scroll. Hold the **arrow keys** or **W A S D** to pan |
 | Place figures | Pick **Friendly** (**F**) or **Enemy** (**X**), choose a size, then click the board |
 | Move a figure | Drag it across the floor, or select it and drag the **X / Y / Z** gizmo arrows (red east–west, green up–down, blue north–south), as in brainiact's scalpel. The *Selected* panel has X/Y/Z sliders in feet. **Shift+arrows** move it a square; **Alt+↑/↓** raise or lower it (flying, on a ledge) |

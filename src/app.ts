@@ -6,6 +6,7 @@ import { storyConfig, storyLabels, type StoryConfig } from './data/stories';
 import { WALLS } from './data/walls';
 import { TERRAIN } from './data/terrain';
 import { CLUSTERS } from './data/terrainClusters';
+import { CATEGORIES } from './data/categories';
 
 type MapCat = 'buildings' | 'terrain';
 interface MapInfo { id: string; title: string; w: number; h: number; src?: string; cat?: MapCat }
@@ -31,8 +32,8 @@ export class App {
   /** storey count the user picked for this map (undefined = the deduced default) */
   private storyOverride?: number;
   private placeSide: Allegiance = 'friendly';
-  /** map drawer tab */
-  private cat: MapCat = 'buildings';
+  /** the drawer's open subcategory, "category/sub"; none open until the user picks one */
+  private openSub: string | null = null;
   private toastTimer = 0;
   private saveTimer = 0;
 
@@ -64,7 +65,6 @@ export class App {
     }
     const hash = new URLSearchParams(location.hash.slice(1)).get('map');
     const pick = this.maps.find((m) => m.id === hash) ?? this.maps.find((m) => m.id === store.lastMap()) ?? this.maps.find((m) => m.id === 'tavern') ?? this.maps[0];
-    this.cat = pick.cat ?? 'buildings';
     this.renderMapGrid('');
     await this.openMap(pick);
   }
@@ -109,22 +109,68 @@ export class App {
     $('loading').classList.add('off');
   }
 
+  /** the subcategories of each category, uploads first under Buildings */
+  private groups() {
+    const byId = new Map(this.maps.map((m) => [m.id, m]));
+    const uploads = this.maps.filter((m) => m.src);
+    return CATEGORIES.map((c) => ({
+      ...c,
+      subs: [
+        ...(c.id === 'buildings' && uploads.length ? [{ id: 'uploads', label: 'Your uploads', list: uploads }] : []),
+        ...c.subs.map((sub) => ({ id: sub.id, label: sub.label, list: sub.maps.map((id) => byId.get(id)).filter((m): m is MapInfo => !!m) })),
+      ].filter((sub) => sub.list.length),
+    }));
+  }
+
+  /**
+   * The drawer: each category with its subcategories as small tabs. No maps show until a
+   * tab is opened (click it again to close), or until a search finds matches in any of them.
+   */
   private renderMapGrid(q: string) {
+    const ql = q.trim().toLowerCase();
+    const groups = this.groups();
+    const cats = $('mapCats');
+    cats.innerHTML = '';
+    for (const c of groups) {
+      const row = document.createElement('div');
+      row.className = 'map-cat';
+      const total = c.subs.reduce((n, sub) => n + sub.list.length, 0);
+      row.innerHTML = `<h4>${c.label} <i>${total}</i></h4><div class="sub-tabs" role="tablist"></div>`;
+      const tabs = row.querySelector('.sub-tabs')!;
+      for (const sub of c.subs) {
+        const key = `${c.id}/${sub.id}`;
+        const b = document.createElement('button');
+        b.className = 'sub-tab';
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(!ql && this.openSub === key));
+        b.classList.toggle('on', !ql && this.openSub === key);
+        // a dot marks the subcategory of the map in view
+        b.classList.toggle('here', !!this.current && sub.list.some((m) => m.id === this.current!.id));
+        b.innerHTML = `<span></span><i>${sub.list.length}</i>`;
+        b.querySelector('span')!.textContent = sub.label;
+        b.onclick = () => {
+          this.openSub = this.openSub === key && !ql ? null : key;
+          const search = $('mapSearch') as HTMLInputElement;
+          search.value = '';
+          this.renderMapGrid('');
+        };
+        tabs.appendChild(b);
+      }
+      cats.appendChild(row);
+    }
+
+    let list: MapInfo[] = [];
+    if (ql) {
+      list = this.maps.filter((m) => m.title.toLowerCase().includes(ql) || m.id.includes(ql));
+    } else if (this.openSub) {
+      const [cid, sid] = this.openSub.split('/');
+      list = groups.find((c) => c.id === cid)?.subs.find((sub) => sub.id === sid)?.list ?? [];
+    }
     const grid = $('mapGrid');
     grid.innerHTML = '';
-    const ql = q.trim().toLowerCase();
-    const counts = { buildings: 0, terrain: 0 };
-    for (const m of this.maps) counts[m.src ? this.cat : (m.cat ?? 'buildings')]++;
-    document.querySelectorAll<HTMLButtonElement>('#mapTabs button').forEach((b) => {
-      const c = b.dataset.cat as MapCat;
-      b.classList.toggle('on', c === this.cat);
-      b.querySelector('i')!.textContent = String(counts[c]);
-    });
-    ($('mapSearch') as HTMLInputElement).placeholder = `Search ${counts[this.cat]} ${this.cat === 'terrain' ? 'outdoor' : 'building'} maps…`;
-    for (const m of this.maps) {
-      // uploads show on every tab; searching looks across both
-      if (!ql && !m.src && (m.cat ?? 'buildings') !== this.cat) continue;
-      if (ql && !m.title.toLowerCase().includes(ql) && !m.id.includes(ql)) continue;
+    grid.hidden = !list.length && !ql;
+    if (ql && !list.length) grid.innerHTML = '<p class="hint none">No maps match.</p>';
+    for (const m of list) {
       const b = document.createElement('button');
       b.className = 'map-card' + (this.current?.id === m.id ? ' on' : '');
       b.dataset.id = m.id;
@@ -221,11 +267,12 @@ export class App {
   // ───────────────────────────── wiring ─────────────────────────────
 
   private wire() {
-    $('mapsToggle').onclick = () => { const d = $('maps'); d.hidden = !d.hidden; if (!d.hidden) ($('mapSearch') as HTMLInputElement).focus(); };
+    $('mapsToggle').onclick = () => {
+      const d = $('maps');
+      d.hidden = !d.hidden;
+      if (!d.hidden) { this.renderMapGrid(($('mapSearch') as HTMLInputElement).value); ($('mapSearch') as HTMLInputElement).focus(); }
+    };
     $('mapSearch').oninput = (e) => this.renderMapGrid((e.target as HTMLInputElement).value);
-    document.querySelectorAll<HTMLButtonElement>('#mapTabs button').forEach((b) => {
-      b.onclick = () => { this.cat = b.dataset.cat as MapCat; this.renderMapGrid(($('mapSearch') as HTMLInputElement).value); };
-    });
     $('upload').onchange = (e) => {
       const f = (e.target as HTMLInputElement).files?.[0];
       if (!f) return;

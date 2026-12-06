@@ -206,10 +206,20 @@ body.ui-hidden .trash { display: none !important; }
 body.ui-hidden .topbar { justify-content: flex-end; }
 .ax-s b { color: #c89bff; } .ax-s input { accent-color: #c89bff; }
 
-/* map drawer tabs */
-.map-tabs { margin: 8px 10px 0; display: flex; }
-.map-tabs button { flex: 1; }
-.map-tabs button i { font-style: normal; opacity: 0.55; font-size: 0.85em; margin-left: 4px; }
+/* map drawer: categories, each with small subcategory tabs; maps show once a tab is open */
+.drawer { bottom: auto; max-height: calc(100% - 82px); }
+.map-cats { padding: 4px 10px 8px; border-bottom: 1px solid var(--line-2); }
+.map-cat h4 { margin: 8px 0 5px; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.map-cat h4 i, .sub-tab i { font-style: normal; opacity: 0.5; font-weight: 400; }
+.sub-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.sub-tab { position: relative; display: inline-flex; gap: 5px; align-items: baseline; padding: 3px 8px; font-size: 11px; line-height: 1.4;
+  border-radius: 999px; border: 1px solid var(--line-2); background: rgba(255,255,255,0.03); color: var(--muted); cursor: pointer; }
+.sub-tab i { font-size: 10px; }
+.sub-tab:hover { color: var(--text); border-color: var(--line); }
+.sub-tab.on { color: var(--text); border-color: var(--gold); background: rgba(217,168,78,0.14); }
+.sub-tab.here::before { content: ''; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--gold); }
+.map-grid[hidden] { display: none; }
+.map-grid .none { grid-column: 1 / -1; margin: 4px 0; }
 
 /* outdoor maps have no walls or storeys */
 body:not(.terrain-map) .terrain-only { display: none !important; }
