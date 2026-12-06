@@ -3,3 +3,5 @@ dist
 .DS_Store
 # source floor plans live at the repo root; web copies are generated into public/maps
 /*.jpg
+/terrain_maps/
+/.terrain_raw/

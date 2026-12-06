@@ -44,7 +44,45 @@ class Out {
 
 const NEVER: [number, number, number] = [0, -1e4, 0];
 
-export function buildForest(w: number, h: number, square: number, seed = 7): ForestPoints {
+
+/** what surrounds an outdoor map: ground colour, which trees and how many */
+export interface ForestLook {
+  /** colour of the surrounding ground, and of the board's own border it blends out of */
+  floor: [number, number, number];
+  edge?: [number, number, number];
+  /** tree density (1 = the default forest), share of conifers, leaf tint, undergrowth density */
+  trees: number;
+  conifer: number;
+  leaf: [number, number, number];
+  bush: number;
+  /** height of the hills, relative to the default */
+  hills: number;
+  /** snow dusting the conifers */
+  snow?: boolean;
+  /** open sea all round; open sky with clouds below */
+  sea?: boolean;
+  sky?: boolean;
+}
+
+export const LOOKS: Record<string, ForestLook> = {
+  forest: { floor: [0.15, 0.24, 0.1], trees: 1, conifer: 0.62, leaf: [1, 1, 1], bush: 1, hills: 1 },
+  autumn: { floor: [0.27, 0.2, 0.1], trees: 1, conifer: 0.25, leaf: [2.5, 1.15, 0.6], bush: 1, hills: 1 },
+  blossom: { floor: [0.2, 0.27, 0.12], trees: 0.8, conifer: 0.15, leaf: [3, 1.3, 2.6], bush: 0.8, hills: 0.8 },
+  jungle: { floor: [0.1, 0.22, 0.08], trees: 1.3, conifer: 0, leaf: [0.85, 1.25, 0.8], bush: 1.6, hills: 1.1 },
+  snow: { floor: [0.78, 0.83, 0.9], trees: 0.75, conifer: 0.95, leaf: [0.9, 1, 1.1], bush: 0.3, hills: 1.4, snow: true },
+  desert: { floor: [0.78, 0.6, 0.36], trees: 0.05, conifer: 0, leaf: [1, 1.1, 0.8], bush: 0.15, hills: 0.7 },
+  badlands: { floor: [0.6, 0.36, 0.22], trees: 0.06, conifer: 0.4, leaf: [1.1, 1, 0.8], bush: 0.2, hills: 1.8 },
+  sea: { floor: [0.12, 0.38, 0.5], trees: 0, conifer: 0, leaf: [1, 1, 1], bush: 0, hills: 0, sea: true },
+  sky: { floor: [0.75, 0.85, 0.95], trees: 0, conifer: 0, leaf: [1, 1, 1], bush: 0, hills: 0, sky: true },
+  volcanic: { floor: [0.13, 0.11, 0.1], trees: 0.15, conifer: 0.3, leaf: [0.6, 0.45, 0.4], bush: 0.1, hills: 1.6 },
+  swamp: { floor: [0.13, 0.17, 0.1], trees: 0.85, conifer: 0.1, leaf: [0.85, 0.95, 0.65], bush: 1.4, hills: 0.4 },
+  dead: { floor: [0.13, 0.14, 0.1], trees: 0.8, conifer: 0.4, leaf: [0.7, 0.65, 0.75], bush: 0.7, hills: 0.9 },
+  fey: { floor: [0.12, 0.2, 0.18], trees: 1, conifer: 0.2, leaf: [0.8, 0.9, 1.6], bush: 1.2, hills: 0.9 },
+  cave: { floor: [0.2, 0.17, 0.25], trees: 0, conifer: 0, leaf: [1, 1, 1], bush: 0, hills: 2.4 },
+  moor: { floor: [0.25, 0.22, 0.15], trees: 0.2, conifer: 0.7, leaf: [1, 0.95, 0.8], bush: 1.3, hills: 1.2 },
+};
+
+export function buildForest(w: number, h: number, square: number, seed = 7, look?: ForestLook): ForestPoints {
   const rng = mulberry32(seed);
   const out = new Out(rng);
   const span = Math.max(w, h);
@@ -55,7 +93,8 @@ export function buildForest(w: number, h: number, square: number, seed = 7): For
   const outside = (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x) - hx), Math.max(0, Math.abs(z) - hz));
   const ground = (x: number, z: number) => {
     const d = outside(x, z);
-    const hill = Math.pow(Math.min(1, Math.max(0, (d - span * 0.12) / (R - span * 0.3))), 1.6) * sq * 9;
+    const hill = Math.pow(Math.min(1, Math.max(0, (d - span * 0.12) / (R - span * 0.3))), 1.6) * sq * 9 * (look?.hills ?? 1);
+    if (look?.sea) return -0.9;
     return -0.6 + hill + (fbm(x / (sq * 6), z / (sq * 6)) - 0.5) * sq * 0.9 * Math.min(1, d / (sq * 3));
   };
 
@@ -74,7 +113,24 @@ export function buildForest(w: number, h: number, square: number, seed = 7): For
     // moss greens, leaf litter browns, darker in hollows
     let cr = 0.1 + 0.1 * n, cg = 0.17 + 0.14 * moss, cb = 0.08 + 0.04 * n;
     if (moss < 0.42) { cr = 0.2 + 0.08 * n; cg = 0.15 + 0.06 * n; cb = 0.08; }
+    if (look) {
+      // the biome's ground, mottled, blending out of the board's own border colour
+      const v = 0.8 + 0.4 * n + 0.15 * (moss - 0.5);
+      let [fr, fg, fb] = look.floor;
+      if (look.sea) { const wv = 0.85 + 0.3 * moss; fr *= wv; fg *= wv; fb *= wv; }
+      const e = look.edge;
+      const b = e ? Math.max(0, 1 - d / (sq * 7)) : 0;
+      cr = (fr * v) * (1 - b) + (e ? e[0] * b : 0);
+      cg = (fg * v) * (1 - b) + (e ? e[1] * b : 0);
+      cb = (fb * v) * (1 - b) + (e ? e[2] * b : 0);
+    }
     const k = 0.75 + 0.35 * rng();
+    if (look?.sky) {
+      // no ground: a sea of cloud far below the islands
+      if (rng() < 0.85 || n < 0.42) continue;
+      out.push(jx, -span * 0.55 + (n - 0.5) * sq * 6, jz, cr * k, cg * k, cb * k, s * 2, NEVER);
+      continue;
+    }
     out.push(jx, ground(jx, jz), jz, cr * k, cg * k, cb * k, s * 1.35, NEVER);
   }
 
@@ -112,8 +168,11 @@ export function buildForest(w: number, h: number, square: number, seed = 7): For
 
   const SUN = [-0.45, 0.75, 0.48];
   for (const [x, z, far] of trees) {
+    // sparse biomes thin the tree line after placement (rejection alone saturates over many tries)
+    if (look && look.trees < 1 && rng() > look.trees) continue;
     const gy = ground(x, z);
-    const conifer = rng() < 0.62;
+    const conifer = rng() < (look?.conifer ?? 0.62);
+    const lf = look?.leaf ?? [1, 1, 1];
     const ps = sq * 0.33 * Math.min(1.8, far);
     const thin = 1 / Math.min(2.2, far * far);
     if (conifer) {
@@ -134,7 +193,8 @@ export function buildForest(w: number, h: number, square: number, seed = 7): For
         const lit = 0.55 + 0.45 * Math.max(0, (Math.cos(a) * SUN[0] + Math.sin(a) * SUN[2]) * 0.7 + SUN[1] * t * 0.6);
         const inner = rr / Math.max(rad, 1e-3);
         const g = (0.16 + 0.08 * hue) * lit * (0.6 + 0.4 * inner);
-        out.push(x + px, gy + y, z + pz, g * 0.42, g, g * (0.55 + 0.2 * hue), ps, anchor);
+        if (look?.snow && rng() < 0.4 + 0.3 * lit - 0.3) { const sn = 0.6 + 0.35 * lit; out.push(x + px, gy + y + sq * 0.1, z + pz, sn * 0.92, sn * 0.95, sn, ps, anchor); continue; }
+        out.push(x + px, gy + y, z + pz, g * 0.42 * lf[0], g * lf[1], g * (0.55 + 0.2 * hue) * lf[2], ps, anchor);
       }
       const tn = Math.floor(24 * thin) + 4;
       for (let i = 0; i < tn; i++) {
@@ -161,7 +221,7 @@ export function buildForest(w: number, h: number, square: number, seed = 7): For
         const px = b[0] + nx * b[3] * depth, py = b[1] + ny * b[3] * 0.8 * depth, pz = b[2] + nz * b[3] * depth;
         const lit = 0.5 + 0.5 * Math.max(0, nx * SUN[0] + ny * SUN[1] + nz * SUN[2]);
         const g = (0.2 + 0.08 * tint) * lit * (0.7 + 0.3 * depth);
-        out.push(x + px, gy + py, z + pz, g * (0.5 + 0.25 * tint), g, g * 0.35, ps * 1.05, anchor);
+        out.push(x + px, gy + py, z + pz, Math.min(1, g * (0.5 + 0.25 * tint) * lf[0]), Math.min(1, g * lf[1]), Math.min(1, g * 0.35 * lf[2]), ps * 1.05, anchor);
       }
       const tn = Math.floor(40 * thin) + 6;
       for (let i = 0; i < tn; i++) {
@@ -172,7 +232,8 @@ export function buildForest(w: number, h: number, square: number, seed = 7): For
   }
 
   // ── undergrowth: bushes and ferns between the trees and along the board's edge ──
-  for (let tries = 0, made = 0; tries < 20000 && made < 1400; tries++) {
+  const bushes = Math.round(1400 * (look?.bush ?? 1));
+  for (let tries = 0, made = 0; tries < 20000 && made < bushes; tries++) {
     const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * R * 0.85;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     const d = outside(x, z);
@@ -186,7 +247,8 @@ export function buildForest(w: number, h: number, square: number, seed = 7): For
       const u = rng(), aa = rng() * Math.PI * 2, s = Math.sqrt(1 - u * u);
       const px = s * Math.cos(aa) * br, py = u * br * 0.75, pz = s * Math.sin(aa) * br;
       const g = (0.16 + 0.12 * tint) * (0.6 + 0.4 * u);
-      out.push(x + px, gy + py, z + pz, g * (0.55 + 0.3 * tint), g, g * 0.4, sq * 0.3, NEVER);
+      const bl = look?.leaf ?? [1, 1, 1];
+      out.push(x + px, gy + py, z + pz, Math.min(1, g * (0.55 + 0.3 * tint) * bl[0]), Math.min(1, g * bl[1]), Math.min(1, g * 0.4 * bl[2]), sq * 0.3, NEVER);
     }
   }
 

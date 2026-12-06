@@ -205,3 +205,15 @@ body.ui-hidden .labels,
 body.ui-hidden .trash { display: none !important; }
 body.ui-hidden .topbar { justify-content: flex-end; }
 .ax-s b { color: #c89bff; } .ax-s input { accent-color: #c89bff; }
+
+/* map drawer tabs */
+.map-tabs { margin: 8px 10px 0; display: flex; }
+.map-tabs button { flex: 1; }
+.map-tabs button i { font-style: normal; opacity: 0.55; font-size: 0.85em; margin-left: 4px; }
+
+/* outdoor maps have no walls or storeys */
+body:not(.terrain-map) .terrain-only { display: none !important; }
+body.terrain-map .building-only,
+body.terrain-map .modes button[data-mode="walls"],
+body.terrain-map #secStories,
+body.terrain-map #secWalls { display: none !important; }

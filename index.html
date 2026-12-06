@@ -36,10 +36,14 @@
 
     <aside id="maps" class="drawer" hidden>
       <div class="drawer-head">
-        <input id="mapSearch" type="search" placeholder="Search 57 maps…" autocomplete="off" />
+        <input id="mapSearch" type="search" placeholder="Search maps…" autocomplete="off" />
         <label class="upload" title="Use your own top-down map image">
           <input id="upload" type="file" accept="image/*" hidden />Upload
         </label>
+      </div>
+      <div class="seg map-tabs" id="mapTabs" role="tablist">
+        <button data-cat="buildings" title="Floor plans: taverns, keeps, temples…">Buildings <i></i></button>
+        <button data-cat="terrain" title="Outdoor battlefields: forests, rivers, cliffs, snow, desert…">Terrain <i></i></button>
       </div>
       <div id="mapGrid" class="map-grid"></div>
     </aside>
@@ -141,10 +145,11 @@
 
       <section id="secView">
         <h3>View</h3>
-        <label class="slider">Story height <input id="storyH" type="range" min="1" max="4.5" step="0.05" value="2.4" /></label>
-        <label class="slider">Wall opacity <input id="opacity" type="range" min="0.02" max="1" step="0.01" value="0.1" /></label>
+        <label class="slider building-only">Story height <input id="storyH" type="range" min="1" max="4.5" step="0.05" value="2.4" /></label>
+        <label class="slider building-only">Wall opacity <input id="opacity" type="range" min="0.02" max="1" step="0.01" value="0.1" /></label>
         <label class="slider">Figure scale <input id="figScale" type="range" min="0.5" max="2.5" step="0.05" value="1.35" /></label>
-        <label class="slider">Prop relief <input id="relief" type="range" min="0" max="2.5" step="0.05" value="1" /></label>
+        <label class="slider"><span class="building-only">Prop relief</span><span class="terrain-only">Terrain height</span> <input id="relief" type="range" min="0" max="2.5" step="0.05" value="1" /></label>
+        <label class="slider terrain-only" title="How much of the tree canopy is drawn. Crowns always open up over figures">Tree cover <input id="cover" type="range" min="0" max="1" step="0.02" value="1" /></label>
         <div class="row">
           <label class="check"><input id="labels" type="checkbox" checked /> Names</label>
           <label class="check"><input id="hiq" type="checkbox" checked /> Dense particles</label>

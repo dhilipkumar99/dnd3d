@@ -2,7 +2,9 @@
 
 **Live:** https://dhilipkumar99.github.io/dnd3d/
 
-Particle-rendered 3D battle maps, built automatically from top-down floor plans. Walls
+Particle-rendered 3D battle maps, built automatically from top-down art: 57 building floor
+plans and 59 outdoor terrain maps (forests, rivers, cliffs, snowfields, deserts, lava fields,
+sky islands). Walls
 rise as dense columns of shaded particles, and buildings that would plausibly have
 upper floors get them. Walls and upper floors are translucent so you can see into the
 rooms on every storey. You can place small figures on the board and drag them
@@ -19,7 +21,7 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 
 | Action | How |
 | --- | --- |
-| Pick a map | Click the title (top left) or press **M**. 57 maps ship with the site, or upload your own image |
+| Pick a map | Click the title (top left) or press **M**. The **Buildings** tab has 57 floor plans and the **Terrain** tab 59 outdoor battlefields. Or upload your own image (read as a building) |
 | Orbit / pan / zoom | Left-drag / right-drag / scroll. Hold the **arrow keys** or **W A S D** to pan |
 | Place figures | Pick **Friendly** (**F**) or **Enemy** (**X**), choose a size, then click the board |
 | Move a figure | Drag it across the floor, or select it and drag the **X / Y / Z** gizmo arrows (red east–west, green up–down, blue north–south), as in brainiact's scalpel. The *Selected* panel has X/Y/Z sliders in feet. **Shift+arrows** move it a square; **Alt+↑/↓** raise or lower it (flying, on a ledge) |
@@ -30,6 +32,7 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
 | See through | *Wall opacity* (View) sets how ghostly walls and upper floors are. The default is see-through, and 1 makes them solid with true colours. *Story height* sets the height of each level |
 | Fix walls & floors | **B** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |
+| Outdoor maps | Figures stand on the ground, banks, decks and bridges. Tree crowns open up over any figure beneath them. *Terrain height* (View) exaggerates or flattens the hills, and *Tree cover* thins the canopy |
 | Clean view | The **eye** button (top right) or **U** hides every panel and label; click it again to bring them back |
 | Cameras | **H** angled, **T** top-down, **E** eye level on the selected figure, Spin |
 | Share a scene | Export / Import writes or reads a `.dnd3d.json` file with the figures and wall edits |
@@ -100,6 +103,46 @@ walls (brewery, church, frost hall, bank). The brush fixes what remains on any m
 Edits are stored per map under a new key, so edits painted over the old detection don't
 carry over.
 
+## Outdoor terrain
+
+Terrain maps (`terrain_maps/` → `public/maps/`, `cat: "terrain"`) have no walls. They are
+read as landscapes by `src/map/terrain.ts`, in three steps:
+
+1. **Classify.** Each cell of the 288-cell grid gets a material: ground, water, lava, tree,
+   rock, brush, built, deck, void, crystal, ice, tent or snag (a bare tree). The classifier
+   reads 8 features per cell: Lab colour at two blur radii, and local texture (lightness
+   variance) at two scales. Each cell takes the material of the nearest labelled prototype.
+   - Prototypes come from k-means centres computed offline for each map
+     (`src/data/terrainClusters.ts`, from `tools/terrain_clusters.ts`). Each map's spec in
+     `src/data/terrain.ts` labels its 12 clusters with a one-letter material code.
+   - A 3×3 majority filter, small-blob sweep and enclosed-hole fill clean the result.
+   - Hand-drawn `paint` polygons force bridges, docks, tents and chasms.
+2. **Shape.** `elev` polygons raise plateaus and sink canyons, quarries and craters with soft
+   edges, over a gentle fbm roll.
+   - Water, ice and lava get a surface and a bed that deepens away from the shore.
+   - Rocks rise as domes. Ruins and tents rise as blocks.
+   - Decks and bridges sit just above their highest bank, on posts.
+   - Each tree blob is split into crowns by greedy inscribed circles.
+3. **Particles.** Ground beads are coloured from the art. Cliff faces with strata fill every
+   drop. Brush rises in strands.
+   - Crowns are round, cone (pines), cap (giant mushrooms) or palm, with trunks.
+   - Ground hidden under a crown takes the colour of the nearest open ground.
+   - Liquids have their own shader: rippling water, still ice, glowing lava with sparks,
+     falling water where one surface steps down to another, and cloud banks under sky islands.
+
+Figures stand on the shaped ground (`standAt`). Placing and dragging ray-march the pointer
+onto the terrain. The surrounding forest follows the map's biome: snowy pines, bare sand,
+open sea, a cloud sea, cave rock and so on, blending out of the board's own border colour.
+
+To re-cluster after changing the classifier's features:
+
+```bash
+python3 tools/terrain_dump.py
+node --experimental-strip-types tools/terrain_clusters.ts 12        # or list map ids
+```
+
+Re-clustering a map changes its cluster order, so its `k` labels must be checked again.
+
 ## Develop
 
 ```bash
@@ -107,7 +150,7 @@ npm install
 npm run dev        # http://localhost:5173
 npm test
 npm run build
-python3 tools/prepare_maps.py   # after adding floor plans (*.jpg) to the repo root
+python3 tools/prepare_maps.py   # after adding floor plans (*.jpg) to the repo root, or terrain to terrain_maps/
 ```
 
 Pushing to `main` deploys to GitHub Pages through `.github/workflows/deploy.yml`.

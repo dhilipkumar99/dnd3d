@@ -7,8 +7,12 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { analyze, type AnalyzeOptions, type MapGrid } from '../map/analyze';
 import { buildFloor, buildStructure } from '../map/build';
 import { planStories, type StoryPlan } from '../map/stories';
-import { dustVert, forestVert, glowFrag, mapFrag, mapVert, ringFrag, ringVert, skyFrag, skyVert, structFrag, structVert } from './shaders';
-import { buildForest } from './forest';
+import { canopyVert, dustVert, forestVert, glowFrag, liquidFrag, liquidVert, mapFrag, mapVert, ringFrag, ringVert, skyFrag, skyVert, sparkFrag, sparkVert, structFrag, structVert } from './shaders';
+import { buildForest, LOOKS, type ForestLook } from './forest';
+import { buildTerrain, classify, shapeTerrain, standAt, type PointBuffers, type TerrainShape, type TerrainSpec } from '../map/terrain';
+
+/** figures whose spot the tree crowns open up over */
+const MAX_FIGS = 24;
 
 const HORIZON = new THREE.Color('#33463b');
 const ZENITH = new THREE.Color('#0e1a26');
@@ -31,6 +35,8 @@ export interface ViewSettings {
   /** figure size multiplier */
   figureScale: number;
   relief: number;
+  /** outdoor maps: how much of the tree canopy is drawn, 0..1 */
+  cover: number;
 }
 
 export class MapScene {
@@ -104,7 +110,15 @@ export class MapScene {
   placeTemplate: Omit<TokenData, 'id' | 'x' | 'z' | 'rot' | 'name'> & { name?: string } = {
     allegiance: 'friendly', size: 'medium',
   };
-  view: ViewSettings = { storySquares: 2.4, opacity: 0.1, quality: 'high', labels: true, figureScale: 1.35, relief: 1 };
+  view: ViewSettings = { storySquares: 2.4, opacity: 0.1, quality: 'high', labels: true, figureScale: 1.35, relief: 1, cover: 1 };
+
+  /** the outdoor map in view, if any: its shape gives figures their footing */
+  private terrain?: { shape: TerrainShape; spec: TerrainSpec; seed: number };
+  private tObjs: THREE.Points[] = [];
+  private liquidMat: THREE.ShaderMaterial;
+  private canopyMat: THREE.ShaderMaterial;
+  private sparkMat: THREE.ShaderMaterial;
+  get isTerrain() { return !!this.terrain; }
 
   onSelect?: (t: TokenData | null) => void;
   onTokensChanged?: () => void;
@@ -184,6 +198,23 @@ export class MapScene {
       },
     });
 
+    const common = () => ({
+      uTime: this.shared.uTime, uPixelRatio: this.shared.uPixelRatio, uScale: this.shared.uScale,
+      uIntro: this.mapMat.uniforms.uIntro, uRelief: this.mapMat.uniforms.uRelief,
+    });
+    this.liquidMat = new THREE.ShaderMaterial({
+      vertexShader: liquidVert, fragmentShader: liquidFrag, transparent: true, depthWrite: false,
+      uniforms: { ...common(), uSize: { value: 0.9 } },
+    });
+    this.canopyMat = new THREE.ShaderMaterial({
+      vertexShader: canopyVert, fragmentShader: mapFrag,
+      uniforms: { ...common(), uSize: { value: 0.8 }, uCover: { value: 1 }, uFigs: { value: Array.from({ length: MAX_FIGS }, () => new THREE.Vector4()) } },
+    });
+    this.sparkMat = new THREE.ShaderMaterial({
+      vertexShader: sparkVert, fragmentShader: sparkFrag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { ...common(), uSize: { value: 2.2 } },
+    });
+
     this.cursorMat = new THREE.ShaderMaterial({
       vertexShader: ringVert, fragmentShader: ringFrag, transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -249,6 +280,7 @@ export class MapScene {
   /** Analyse the image and build the particle board. */
   loadImage(img: HTMLImageElement, edits: Uint8Array | null, slabEdits: Uint8Array | null, opts: AnalyzeOptions,
     stories: { stories: number; openLargest?: number; heightScale?: number }) {
+    this.clearTerrain();
     const long = Math.max(img.naturalWidth, img.naturalHeight);
     const k = GRID_LONG / long;
     const w = Math.max(8, Math.round(img.naturalWidth * k));
@@ -278,8 +310,163 @@ export class MapScene {
     this.home(false);
   }
 
-  private buildForest(w: number, h: number) {
-    const f = buildForest(w, h, this.square);
+  /**
+   * Build an outdoor battlefield: classify the art into ground, water, trees, rock…,
+   * shape it into hills, banks and cliffs, and raise it in particles. Figures stand on it.
+   */
+  loadTerrain(img: HTMLImageElement, spec: TerrainSpec, centroids: number[][], seed = 7) {
+    const long = Math.max(img.naturalWidth, img.naturalHeight);
+    const k = GRID_LONG / long;
+    const w = Math.max(8, Math.round(img.naturalWidth * k));
+    const h = Math.max(8, Math.round(img.naturalHeight * k));
+    const rgba = sample(img, w, h);
+    const rgb = new Uint8Array(w * h * 3);
+    for (let i = 0; i < w * h; i++) { rgb[i * 3] = rgba[i * 4]; rgb[i * 3 + 1] = rgba[i * 4 + 1]; rgb[i * 3 + 2] = rgba[i * 4 + 2]; }
+    const c2 = sample(img, w * 2, h * 2);
+    const c2rgb = new Uint8ClampedArray(w * h * 12);
+    for (let i = 0; i < w * h * 4; i++) { c2rgb[i * 3] = c2[i * 4]; c2rgb[i * 3 + 1] = c2[i * 4 + 1]; c2rgb[i * 3 + 2] = c2[i * 4 + 2]; }
+    this.rgb1 = rgb;
+    this.color2 = c2rgb;
+    this.square = Math.min(w, h) / (spec.squares ?? 32);
+    const mats = classify(rgb, w, h, spec, centroids);
+    const shape = shapeTerrain(mats, w, h, spec, this.square, seed);
+    this.terrain = { shape, spec, seed };
+    // an empty wall grid keeps the shared board bookkeeping (bounds, clamps, saves) working
+    const n = w * h;
+    this.grid = { w, h, kind: new Uint8Array(n), relief: new Float32Array(n), autoWalls: new Uint8Array(n), doors: new Uint8Array(n) };
+    this.edits = new Uint8Array(n);
+    this.slabEdits = new Uint8Array(n);
+    this.stories = 1; this.openLargest = 0; this.heightScale = 1; this.focus = 0;
+    this.structMat.uniforms.uFocus.value = 0;
+    this.span = Math.max(w, h);
+    this.composeWalls();
+    for (const o of [this.structure, this.dust]) if (o) { o.geometry.dispose(); this.scene.remove(o); }
+    this.structure = this.dust = undefined;
+    // the surroundings take the board's own border colour
+    let er = 0, eg = 0, eb = 0, en = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (x > 3 && y > 3 && x < w - 4 && y < h - 4) continue;
+      const i = (y * w + x) * 3;
+      er += rgb[i]; eg += rgb[i + 1]; eb += rgb[i + 2]; en++;
+    }
+    const look: ForestLook = { ...(LOOKS[spec.biome] ?? LOOKS.forest), edge: [er / en / 255 * 0.8, eg / en / 255 * 0.8, eb / en / 255 * 0.8] };
+    this.buildForest(w, h, look);
+    this.applyStoryHeight();
+    this.rebuild(true);
+    this.home(false);
+  }
+
+  private clearTerrain() {
+    for (const o of this.tObjs) { o.geometry.dispose(); this.scene.remove(o); }
+    this.tObjs = [];
+    this.terrain = undefined;
+  }
+
+  private rebuildTerrain(intro: boolean) {
+    const tr = this.terrain!;
+    const sub = this.view.quality === 'high' ? 2 : 1;
+    const b = buildTerrain({ shape: tr.shape, color: this.color2!, sub, biome: tr.spec.biome, seed: tr.seed, crown: tr.spec.crown });
+    for (const o of this.tObjs) { o.geometry.dispose(); this.scene.remove(o); }
+    this.tObjs = [];
+    if (this.points) { this.points.geometry.dispose(); this.scene.remove(this.points); this.points = undefined; }
+    const geo = (p: PointBuffers) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(p.position, 3));
+      g.setAttribute('aStart', new THREE.BufferAttribute(p.start, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(p.color, 3));
+      g.setAttribute('aRand', new THREE.BufferAttribute(p.rand, 1));
+      return g;
+    };
+    const add = (g: THREE.BufferGeometry, m: THREE.ShaderMaterial, order = 0) => {
+      const o = new THREE.Points(g, m);
+      o.frustumCulled = false;
+      o.renderOrder = order;
+      this.scene.add(o);
+      this.tObjs.push(o);
+    };
+    add(geo(b.solid), this.mapMat);
+    const cg = geo(b.canopy);
+    // each crown bead carries its crown's centre and radius, so crowns open up over figures
+    const crownAttr = new Float32Array(b.canopy.count * 4);
+    for (let i = 0; i < b.canopy.count; i++) crownAttr.set(b.crowns.subarray(b.canopy.kind[i] * 4, b.canopy.kind[i] * 4 + 4), i * 4);
+    cg.setAttribute('aCrown', new THREE.BufferAttribute(crownAttr, 4));
+    add(cg, this.canopyMat);
+    const lg = geo(b.liquid);
+    lg.setAttribute('aKind', new THREE.BufferAttribute(b.liquid.kind, 1));
+    add(lg, this.liquidMat, 2);
+    const n = b.glow.length / 3;
+    if (n) {
+      const gg = new THREE.BufferGeometry();
+      const r = new Float32Array(n);
+      for (let i = 0; i < n; i++) r[i] = Math.random();
+      gg.setAttribute('position', new THREE.BufferAttribute(b.glow, 3));
+      gg.setAttribute('color', new THREE.BufferAttribute(b.glowColor, 3));
+      gg.setAttribute('aRand', new THREE.BufferAttribute(r, 1));
+      add(gg, this.sparkMat, 6);
+    }
+    const size = sub === 2 ? 0.8 : 1.45;
+    this.mapMat.uniforms.uSize.value = size;
+    this.canopyMat.uniforms.uSize.value = size;
+    this.liquidMat.uniforms.uSize.value = size * 1.15;
+    this.sparkMat.uniforms.uSize.value = this.square * 0.35;
+    if (intro) { this.introStart = this.clock.getElapsedTime(); this.mapMat.uniforms.uIntro.value = 0; }
+    this.lastRebuild = performance.now();
+    this.rebuildPending = false;
+  }
+
+  /** height of the ground (or deck, or shallow bed) a figure stands on, in world units */
+  private standY(x: number, z: number) {
+    return this.terrain ? standAt(this.terrain.shape, x, z) * this.view.relief : 0;
+  }
+
+  /** where a ray from the camera through the pointer meets the terrain */
+  private terrainHit(): THREE.Vector3 | null {
+    const tr = this.terrain!;
+    const ray = this.raycaster.ray;
+    const hw = tr.shape.w / 2, hh = tr.shape.h / 2;
+    // start where the ray enters the slab of possible heights
+    const top = tr.shape.maxY * this.view.relief + 1, bottom = Math.min(0, tr.shape.minY * this.view.relief) - 1;
+    if (Math.abs(ray.direction.y) < 1e-4) return null;
+    let t0 = (top - ray.origin.y) / ray.direction.y, t1 = (bottom - ray.origin.y) / ray.direction.y;
+    if (t0 > t1) [t0, t1] = [t1, t0];
+    t0 = Math.max(0, t0);
+    if (t1 < 0) return null;
+    const p = new THREE.Vector3();
+    const step = 0.5;
+    let prev = t0;
+    for (let t = t0; t <= t1 + step; t += step) {
+      ray.at(t, p);
+      if (Math.abs(p.x) <= hw && Math.abs(p.z) <= hh && p.y <= this.standY(p.x, p.z)) {
+        // refine between the last point above and this one
+        let a = prev, b = t;
+        for (let k = 0; k < 8; k++) {
+          const m = (a + b) / 2;
+          ray.at(m, p);
+          if (p.y <= this.standY(p.x, p.z)) b = m; else a = m;
+        }
+        ray.at(b, p);
+        p.y = this.standY(p.x, p.z);
+        return p;
+      }
+      prev = t;
+    }
+    return null;
+  }
+
+  /** open the tree crowns over every figure, so none hides under the canopy */
+  private updateCanopyCuts() {
+    const arr = this.canopyMat.uniforms.uFigs.value as THREE.Vector4[];
+    let k = 0;
+    for (const t of this.tokens.values()) {
+      if (k >= MAX_FIGS) break;
+      if (!t.group.visible) continue;
+      arr[k++].set(t.data.x, t.data.z, t.worldSize * 0.6 + this.square * 0.5, 1);
+    }
+    for (; k < MAX_FIGS; k++) arr[k].w = 0;
+  }
+
+  private buildForest(w: number, h: number, look?: ForestLook) {
+    const f = buildForest(w, h, this.square, 7, look);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(f.position, 3));
     g.setAttribute('color', new THREE.BufferAttribute(f.color, 3));
@@ -357,6 +544,7 @@ export class MapScene {
   }
 
   private rebuild(intro: boolean) {
+    if (this.terrain) { this.rebuildTerrain(intro); return; }
     if (!this.grid || !this.color2 || !this.plan) return;
     const sub = this.view.quality === 'high' ? 2 : 1;
     const f = buildFloor({ grid: this.grid, walls: this.walls, color: this.color2, sub });
@@ -416,6 +604,8 @@ export class MapScene {
     Object.assign(this.view, v);
     this.applyStoryHeight();
     this.mapMat.uniforms.uRelief.value = this.view.relief;
+    this.canopyMat.uniforms.uCover.value = this.view.cover;
+    if (this.terrain) for (const t of this.tokens.values()) t.sync();
     const op = this.view.opacity;
     const solid = op >= 0.99;
     if (this.structMat.transparent === solid) {
@@ -445,8 +635,8 @@ export class MapScene {
     for (const t of this.tokens.values()) this.removeTokenObj(t);
     this.tokens.clear();
     this.selected = null;
+    this.select(null);
     list.forEach((d) => this.addTokenObj(d));
-    this.onSelect?.(null);
   }
 
   tokenList(): TokenData[] { return [...this.tokens.values()].map((t) => ({ ...t.data })); }
@@ -490,6 +680,7 @@ export class MapScene {
   private addTokenObj(d: TokenData) {
     const t = new Token(d, this.square * this.view.figureScale, this.shared);
     t.storyH = this.storyHeight;
+    if (this.terrain) t.ground = (x, z) => this.standY(x, z);
     t.sync();
     this.tokens.set(d.id, t);
     this.scene.add(t.group);
@@ -572,7 +763,7 @@ export class MapScene {
   }
 
   /** highest a figure may be raised above its floor */
-  maxElevation() { return Math.max(2, this.stories) * this.storyHeight; }
+  maxElevation() { return this.terrain ? this.square * 12 : Math.max(2, this.stories) * this.storyHeight; }
 
   private anchorMoved() {
     const t = this.selected;
@@ -712,7 +903,7 @@ export class MapScene {
     if (e.button !== 0) return;
     const t = this.mode !== 'walls' ? this.pickToken(e) : null;
     if (t) {
-      const p = this.groundPoint(e, t.group.position.y);
+      const p = this.groundPoint(e, t.group.position.y - (t.data.y ?? 0));
       if (!p) return;
       this.select(t);
       this.drag = { token: t, offset: new THREE.Vector3(t.data.x - p.x, 0, t.data.z - p.z), moved: false };
@@ -732,7 +923,8 @@ export class MapScene {
 
   private pointerMove(e: PointerEvent) {
     if (this.drag) {
-      const p = this.groundPoint(e, this.drag.token.group.position.y);
+      const tk = this.drag.token;
+      const p = this.terrain ? (this.setNdc(e), this.terrainHit()) : this.groundPoint(e, tk.group.position.y);
       if (p) {
         const g = this.grid!;
         this.drag.token.data.x = THREE.MathUtils.clamp(p.x + this.drag.offset.x, -g.w / 2, g.w / 2);
@@ -769,7 +961,7 @@ export class MapScene {
     if (!down || down.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
     if (this.mode === 'place') {
       const level = this.focus;
-      const p = this.groundPoint(e, level * this.storyHeight);
+      const p = this.terrain ? (this.setNdc(e), this.terrainHit()) : this.groundPoint(e, level * this.storyHeight);
       if (p && this.onBoard(p)) {
         if (level > 0 && !this.slabAt(p)) { this.onNoFloor?.(); return; }
         const d: TokenData = {
@@ -786,9 +978,10 @@ export class MapScene {
 
   private updateCursor(e: PointerEvent) {
     if (this.mode === 'select' || !this.grid) { this.cursor.visible = false; return; }
-    const y = this.mode === 'walls' ? this.paintY() : this.focus * this.storyHeight;
-    const p = this.groundPoint(e, y);
+    let y = this.mode === 'walls' ? this.paintY() : this.focus * this.storyHeight;
+    const p = this.terrain ? (this.setNdc(e), this.terrainHit()) : this.groundPoint(e, y);
     if (!p || !this.onBoard(p)) { this.cursor.visible = false; return; }
+    if (this.terrain) y = p.y;
     this.cursor.visible = true;
     this.cursor.position.set(p.x, y + 0.3, p.z);
     if (this.mode === 'walls') {
@@ -833,12 +1026,15 @@ export class MapScene {
   // ───────────────────────────── camera ─────────────────────────────
 
   home(animate = true) {
-    const total = this.stories * this.storyHeight;
+    const total = this.terrain ? Math.max(0, this.terrain.shape.maxY * this.view.relief) : this.stories * this.storyHeight;
     const k = 1 + total / this.span;            // back off for tall buildings
     const ty = total * 0.3;
     this.flyTo(new THREE.Vector3(0, this.span * 0.8 * k + ty, this.span * 0.85 * k), new THREE.Vector3(0, ty, this.span * 0.04), animate);
   }
-  top(animate = true) { this.flyTo(new THREE.Vector3(0, this.span * 1.28 + this.stories * this.storyHeight, 0.01), new THREE.Vector3(0, 0, 0), animate); }
+  top(animate = true) {
+    const total = this.terrain ? Math.max(0, this.terrain.shape.maxY * this.view.relief) : this.stories * this.storyHeight;
+    this.flyTo(new THREE.Vector3(0, this.span * 1.28 + total, 0.01), new THREE.Vector3(0, 0, 0), animate);
+  }
   low(animate = true) {
     const t = this.selected ? new THREE.Vector3(this.selected.data.x, this.selected.group.position.y, this.selected.data.z) : this.controls.target.clone().setY(this.focus * this.storyHeight);
     const dir = this.camera.position.clone().sub(this.controls.target).setY(0).normalize();
@@ -913,6 +1109,7 @@ export class MapScene {
     this.controls.update();
     this.forestMat.uniforms.uCam.value.copy(this.camera.position);
     for (const tok of this.tokens.values()) tok.tick(dt, t);
+    if (this.terrain) this.updateCanopyCuts();
     if (this.selected && !this.gizmoDragging) this.syncAnchor();
     this.composer.render();
     this.placeLabels();

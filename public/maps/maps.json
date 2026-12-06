@@ -2,343 +2,813 @@
  {
   "id": "apothecary",
   "title": "Apothecary",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "arena",
   "title": "Arena",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "bakery",
   "title": "Bakery",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "bank",
   "title": "Bank",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "barracks",
   "title": "Barracks",
+  "cat": "buildings",
   "w": 1050,
   "h": 1400
  },
  {
   "id": "bathhouse",
   "title": "Bathhouse",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "beholder",
   "title": "Beholder's Lair",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "brewery",
   "title": "Brewery",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "burrow",
   "title": "Halfling Burrow",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "caravanserai",
   "title": "Caravanserai",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "church",
   "title": "Church",
+  "cat": "buildings",
   "w": 862,
   "h": 1400
  },
  {
   "id": "cistern",
   "title": "Cistern",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "clocktower",
   "title": "Clock Tower",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "coachhouse",
   "title": "Coach House",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "courthouse",
   "title": "Courthouse",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "cove",
   "title": "Smugglers' Cove",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "crypt",
   "title": "Crypt",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "drow",
   "title": "Drow Enclave",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "frosthall",
   "title": "Frost Hall",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "galleon",
   "title": "Galleon",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "gatehouse",
   "title": "Gatehouse",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "grove",
   "title": "Druid Grove",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "guild",
   "title": "Guild Hall",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "hospital",
   "title": "Hospital",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "keep",
   "title": "Keep",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "lair",
   "title": "Dragon's Lair",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "library",
   "title": "Library",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "lighthouse",
   "title": "Lighthouse",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "lodge",
   "title": "Lodge",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "manor",
   "title": "Manor",
+  "cat": "buildings",
   "w": 640,
   "h": 481
  },
  {
   "id": "mansion",
   "title": "Mansion",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "market",
   "title": "Market",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "mausoleum",
   "title": "Mausoleum",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "menagerie",
   "title": "Menagerie",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "mill",
   "title": "Mill",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "minehall",
   "title": "Mine Hall",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "monastery",
   "title": "Monastery",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "observatory",
   "title": "Observatory",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "orphanage",
   "title": "Orphanage",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "palace",
   "title": "Palace",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "prison",
   "title": "Prison",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "ruins",
   "title": "Overgrown Ruins",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "shrine",
   "title": "Shrine",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "skydock",
   "title": "Sky Dock",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "smithy",
   "title": "Smithy",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "sunken",
   "title": "Sunken Temple",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "tannery",
   "title": "Tannery",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "tavern",
   "title": "Tavern",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "theater",
   "title": "Theater",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "thievesden",
   "title": "Thieves' Den",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "treehouse",
   "title": "Treehouse",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "villa",
   "title": "Villa",
+  "cat": "buildings",
   "w": 933,
   "h": 1400
  },
  {
   "id": "warehouse",
   "title": "Warehouse",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "warren",
   "title": "Goblin Warren",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "watchtower",
   "title": "Watchtower",
+  "cat": "buildings",
   "w": 1355,
   "h": 1400
  },
  {
   "id": "witchhut",
   "title": "Witch Hut",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
  },
  {
   "id": "wizardtower",
   "title": "Wizard Tower",
+  "cat": "buildings",
   "w": 864,
   "h": 1152
+ },
+ {
+  "id": "autumn-forest",
+  "title": "Autumn Forest",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "badlands-mesas",
+  "title": "Badlands Mesas",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "bamboo-grove",
+  "title": "Bamboo Grove",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "bandit-camp",
+  "title": "Bandit Camp",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "basalt-column-coast",
+  "title": "Basalt Column Coast",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "battlefield-aftermath",
+  "title": "Battlefield Aftermath",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "canyon",
+  "title": "Canyon",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 864
+ },
+ {
+  "id": "cave-entrance-hillside",
+  "title": "Cave Entrance Hillside",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "cherry-blossom-path",
+  "title": "Cherry Blossom Path",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "coastal-cliff-beach",
+  "title": "Coastal Cliff Beach",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 864
+ },
+ {
+  "id": "coral-reef-shallows",
+  "title": "Coral Reef Shallows",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "crystal-cavern",
+  "title": "Crystal Cavern",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "cursed-blight-forest",
+  "title": "Cursed Blight Forest",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "dark-haunted-forest",
+  "title": "Dark Haunted Forest",
+  "cat": "terrain",
+  "w": 1400,
+  "h": 972
+ },
+ {
+  "id": "desert-caravan-camp",
+  "title": "Desert Caravan Camp",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "desert-oasis",
+  "title": "Desert Oasis",
+  "cat": "terrain",
+  "w": 1400,
+  "h": 974
+ },
+ {
+  "id": "dwarven-quarry",
+  "title": "Dwarven Quarry",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "enchanted-forest",
+  "title": "Enchanted Forest",
+  "cat": "terrain",
+  "w": 1400,
+  "h": 974
+ },
+ {
+  "id": "farmland-road",
+  "title": "Farmland Road",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 864
+ },
+ {
+  "id": "floating-sky-islands",
+  "title": "Floating Sky Islands",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "forest-clearing",
+  "title": "Forest Clearing",
+  "cat": "terrain",
+  "w": 1400,
+  "h": 974
+ },
+ {
+  "id": "forest-crossroads",
+  "title": "Forest Crossroads",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "forest-encampment",
+  "title": "Forest Encampment",
+  "cat": "terrain",
+  "w": 1400,
+  "h": 974
+ },
+ {
+  "id": "forest-waterfall-isometric",
+  "title": "Forest Waterfall",
+  "cat": "terrain",
+  "w": 1400,
+  "h": 980
+ },
+ {
+  "id": "frost-giant-boulder-field",
+  "title": "Frost Giant Boulder Field",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "frozen-lake",
+  "title": "Frozen Lake",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 864
+ },
+ {
+  "id": "glacier-crevasse",
+  "title": "Glacier Crevasse",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "goblin-thicket",
+  "title": "Goblin Thicket",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "graveyard-hill",
+  "title": "Graveyard Hill",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 864
+ },
+ {
+  "id": "highland-lochside",
+  "title": "Highland Lochside",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "hot-springs-basin",
+  "title": "Hot Springs Basin",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "jungle-river",
+  "title": "Jungle River",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 864
+ },
+ {
+  "id": "lakeside-dock",
+  "title": "Lakeside Dock",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "large-forest-path",
+  "title": "Large Forest Path",
+  "cat": "terrain",
+  "w": 1400,
+  "h": 972
+ },
+ {
+  "id": "lavender-vineyard",
+  "title": "Lavender Vineyard",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "mangrove-delta",
+  "title": "Mangrove Delta",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "meteor-crater",
+  "title": "Meteor Crater",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "misty-fey-glade",
+  "title": "Misty Fey Glade",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "moor-stone-circle",
+  "title": "Moor Stone Circle",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 864
+ },
+ {
+  "id": "mountain-crossroads",
+  "title": "Mountain Crossroads",
+  "cat": "terrain",
+  "w": 1400,
+  "h": 974
+ },
+ {
+  "id": "mountain-pass",
+  "title": "Mountain Pass",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "mushroom-forest",
+  "title": "Mushroom Forest",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "petrified-forest",
+  "title": "Petrified Forest",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "reed-marsh-heron-lake",
+  "title": "Reed Marsh Heron Lake",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "river-ford",
+  "title": "River Ford",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 864
+ },
+ {
+  "id": "river-rapids",
+  "title": "River Rapids",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "rocky-island",
+  "title": "Rocky Island",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "ruined-bridge-gorge",
+  "title": "Ruined Bridge Gorge",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "salt-flat",
+  "title": "Salt Flat",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "sand-buried-ruins",
+  "title": "Sand Buried Ruins",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "scorched-village-outskirts",
+  "title": "Scorched Village Outskirts",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "sinkhole-meadow",
+  "title": "Sinkhole Meadow",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "snowy-forest-road",
+  "title": "Snowy Forest Road",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "sunflower-meadow",
+  "title": "Sunflower Meadow",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "swamp",
+  "title": "Swamp",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 864
+ },
+ {
+  "id": "tide-pool-shore",
+  "title": "Tide Pool Shore",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "troll-bridge-creek",
+  "title": "Troll Bridge Creek",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 800
+ },
+ {
+  "id": "tropical-beach",
+  "title": "Tropical Beach",
+  "cat": "terrain",
+  "w": 1400,
+  "h": 974
+ },
+ {
+  "id": "volcanic-field",
+  "title": "Volcanic Field",
+  "cat": "terrain",
+  "w": 1152,
+  "h": 864
  }
 ]

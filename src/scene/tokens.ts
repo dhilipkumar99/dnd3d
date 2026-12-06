@@ -177,7 +177,11 @@ export class Token {
   }
 
   /** world height of the floor this figure stands on */
+  /** outdoor maps: the height of the ground under (x, z) */
+  ground?: (x: number, z: number) => number;
+
   baseY() {
+    if (this.ground) return this.ground(this.data.x, this.data.z);
     const l = this.data.level ?? 0;
     return l * this.storyH + (l > 0 ? 0.6 : 0);
   }

@@ -326,3 +326,136 @@ export const skyFrag = /* glsl */ `
     gl_FragColor = vec4(c, 1.0);
   }
 `;
+
+// ── outdoor terrain ──
+// Liquids: water ripples and glints, ice is still, lava pulses, falling water streams
+// down, cloud banks drift. Drawn translucent over the opaque bed.
+export const liquidVert = /* glsl */ `
+  attribute vec3 color;
+  attribute vec3 aStart;
+  attribute float aRand;
+  attribute float aKind;   // 0 water, 1 ice, 2 lava, 3 falling water, 4 cloud
+  uniform float uTime;
+  uniform float uIntro;
+  uniform float uRelief;
+  uniform float uSize;
+  uniform float uPixelRatio;
+  uniform float uScale;
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vec3 p = position;
+    p.y *= uRelief;
+    float water = 1.0 - step(0.5, aKind);
+    float ice = step(0.5, aKind) * (1.0 - step(1.5, aKind));
+    float lava = step(1.5, aKind) * (1.0 - step(2.5, aKind));
+    float fall = step(2.5, aKind) * (1.0 - step(3.5, aKind));
+    float cloud = step(3.5, aKind);
+    float wave = sin(p.x * 0.35 + uTime * 1.3 + aRand * 0.8) * cos(p.z * 0.29 - uTime * 1.1);
+    p.y += (water * 0.12 + lava * 0.06) * wave;
+    p.y -= fall * fract(uTime * 0.9 + aRand) * 1.6;
+    p.x += cloud * sin(uTime * 0.05 + aRand * 6.0) * 6.0;
+    float t = smoothstep(aRand * 0.6, aRand * 0.6 + 0.4, uIntro);
+    t = t * t * (3.0 - 2.0 * t);
+    p = mix(aStart, p, t);
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float glint = pow(max(0.0, wave), 8.0) * water;
+    vec3 c = color * mix(1.0, 1.15, water) + vec3(0.5, 0.6, 0.7) * glint * 0.5;
+    c = mix(c, color * (1.1 + 0.35 * sin(uTime * 1.7 + aRand * 20.0)) + vec3(0.25, 0.08, 0.0), lava);
+    c = mix(c, mix(color, vec3(0.95, 0.98, 1.0), 0.45), fall);
+    vColor = c;
+    vAlpha = water * 0.62 + ice * 0.88 + lava + fall * 0.7 + cloud * 0.42;
+    float size = uSize * (1.0 + cloud * 5.0 + fall * 0.4);
+    gl_PointSize = min(size * uPixelRatio * (uScale / -mv.z) * (0.85 + 0.3 * aRand), 64.0 * uPixelRatio);
+  }
+`;
+
+export const liquidFrag = /* glsl */ `
+  varying vec3 vColor;
+  varying float vAlpha;
+  void main() {
+    vec2 c = gl_PointCoord - 0.5;
+    float d = length(c);
+    if (d > 0.5) discard;
+    float rim = smoothstep(0.5, 0.2, d);
+    gl_FragColor = vec4(vColor * mix(0.75, 1.0, rim), vAlpha * smoothstep(0.5, 0.25, d));
+  }
+`;
+
+// Tree crowns: opaque beads that sway, thinned by the "tree cover" setting, and cut away
+// (dithered) over any figure standing beneath them so the figure stays visible.
+export const canopyVert = /* glsl */ `
+  attribute vec3 color;
+  attribute vec3 aStart;
+  attribute float aRand;
+  attribute vec4 aCrown;   // crown centre x, base y, centre z, radius
+  uniform float uTime;
+  uniform float uIntro;
+  uniform float uRelief;
+  uniform float uSize;
+  uniform float uPixelRatio;
+  uniform float uScale;
+  uniform float uCover;
+  uniform vec4 uFigs[24];  // x, z, radius, 1 if used
+  varying vec3 vColor;
+
+  void main() {
+    float cut = 0.0;
+    for (int i = 0; i < 24; i++) {
+      vec4 f = uFigs[i];
+      if (f.w < 0.5) continue;
+      float d = length(aCrown.xz - f.xy) - aCrown.w - f.z;
+      cut = max(cut, 1.0 - smoothstep(-0.5, 2.5, d));
+    }
+    float keep = uCover * (1.0 - cut * 0.92);
+    if (aRand > keep) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+    vec3 p = position;
+    p.y *= uRelief;
+    float lift = max(0.0, p.y - aCrown.y * uRelief);
+    p.x += sin(uTime * 0.8 + aCrown.x * 0.13 + aCrown.z * 0.07) * lift * 0.012;
+    p.z += cos(uTime * 0.6 + aCrown.z * 0.11) * lift * 0.008;
+    float t = smoothstep(aRand * 0.6, aRand * 0.6 + 0.4, uIntro);
+    t = t * t * (3.0 - 2.0 * t);
+    p = mix(aStart, p, t);
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float tw = 0.95 + 0.05 * sin(uTime * 2.1 + aRand * 70.0);
+    vColor = color * tw;
+    gl_PointSize = min(uSize * 1.15 * uPixelRatio * (uScale / -mv.z) * (0.85 + 0.3 * aRand), 48.0 * uPixelRatio);
+  }
+`;
+
+// glowing motes over lava and crystals, each with its own colour, flickering
+export const sparkVert = /* glsl */ `
+  attribute vec3 color;
+  attribute float aRand;
+  uniform float uTime;
+  uniform float uRelief;
+  uniform float uIntro;
+  uniform float uPixelRatio;
+  uniform float uScale;
+  uniform float uSize;
+  varying vec3 vColor;
+  varying float vAlpha;
+  void main() {
+    vec3 p = position;
+    p.y = p.y * uRelief + sin(uTime * 0.7 + aRand * 30.0) * 0.4;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    vColor = color;
+    vAlpha = (0.45 + 0.35 * sin(uTime * (1.5 + aRand) + aRand * 40.0)) * uIntro;
+    gl_PointSize = uSize * (0.7 + 0.6 * aRand) * uPixelRatio * (uScale / -mv.z);
+  }
+`;
+
+export const sparkFrag = /* glsl */ `
+  varying vec3 vColor;
+  varying float vAlpha;
+  void main() {
+    float d = distance(gl_PointCoord, vec2(0.5));
+    float a = 1.0 - smoothstep(0.0, 0.5, d);
+    gl_FragColor = vec4(vColor, a * a * vAlpha);
+  }
+`;

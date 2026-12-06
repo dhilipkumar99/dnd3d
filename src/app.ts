@@ -4,8 +4,11 @@ import type { AnalyzeOptions } from './map/analyze';
 import { rle, store, unrle, type SceneFile } from './store';
 import { storyConfig, storyLabels, type StoryConfig } from './data/stories';
 import { WALLS } from './data/walls';
+import { TERRAIN } from './data/terrain';
+import { CLUSTERS } from './data/terrainClusters';
 
-interface MapInfo { id: string; title: string; w: number; h: number; src?: string }
+type MapCat = 'buildings' | 'terrain';
+interface MapInfo { id: string; title: string; w: number; h: number; src?: string; cat?: MapCat }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = import.meta.env.BASE_URL;
@@ -28,6 +31,8 @@ export class App {
   /** storey count the user picked for this map (undefined = the deduced default) */
   private storyOverride?: number;
   private placeSide: Allegiance = 'friendly';
+  /** map drawer tab */
+  private cat: MapCat = 'buildings';
   private toastTimer = 0;
   private saveTimer = 0;
 
@@ -57,9 +62,10 @@ export class App {
       this.toast('Could not load the map list');
       return;
     }
-    this.renderMapGrid('');
     const hash = new URLSearchParams(location.hash.slice(1)).get('map');
     const pick = this.maps.find((m) => m.id === hash) ?? this.maps.find((m) => m.id === store.lastMap()) ?? this.maps.find((m) => m.id === 'tavern') ?? this.maps[0];
+    this.cat = pick.cat ?? 'buildings';
+    this.renderMapGrid('');
     await this.openMap(pick);
   }
 
@@ -84,7 +90,11 @@ export class App {
       this.storyCfg = storyConfig(m.src ? '' : m.id);
       this.storyOverride = saved?.stories;
       const stories = this.storyOverride ?? this.storyCfg.stories;
-      this.scene.loadImage(img, edits, slab, this.detectOpts(), { stories, openLargest: this.storyCfg.openLargest, heightScale: this.storyCfg.heightScale });
+      const spec = !m.src && m.cat === 'terrain' ? TERRAIN[m.id] : undefined;
+      document.body.classList.toggle('terrain-map', !!spec);
+      if (spec && this.scene.mode === 'walls') this.setMode('select');
+      if (spec) this.scene.loadTerrain(img, spec, CLUSTERS[m.id] ?? [], hashSeed(m.id));
+      else this.scene.loadImage(img, edits, slab, this.detectOpts(), { stories, openLargest: this.storyCfg.openLargest, heightScale: this.storyCfg.heightScale });
       this.syncWallSource();
       this.renderStories();
       this.scene.setTokens(store.tokens(m.id));
@@ -103,7 +113,17 @@ export class App {
     const grid = $('mapGrid');
     grid.innerHTML = '';
     const ql = q.trim().toLowerCase();
+    const counts = { buildings: 0, terrain: 0 };
+    for (const m of this.maps) counts[m.src ? this.cat : (m.cat ?? 'buildings')]++;
+    document.querySelectorAll<HTMLButtonElement>('#mapTabs button').forEach((b) => {
+      const c = b.dataset.cat as MapCat;
+      b.classList.toggle('on', c === this.cat);
+      b.querySelector('i')!.textContent = String(counts[c]);
+    });
+    ($('mapSearch') as HTMLInputElement).placeholder = `Search ${counts[this.cat]} ${this.cat === 'terrain' ? 'outdoor' : 'building'} maps…`;
     for (const m of this.maps) {
+      // uploads show on every tab; searching looks across both
+      if (!ql && !m.src && (m.cat ?? 'buildings') !== this.cat) continue;
       if (ql && !m.title.toLowerCase().includes(ql) && !m.id.includes(ql)) continue;
       const b = document.createElement('button');
       b.className = 'map-card' + (this.current?.id === m.id ? ' on' : '');
@@ -203,6 +223,9 @@ export class App {
   private wire() {
     $('mapsToggle').onclick = () => { const d = $('maps'); d.hidden = !d.hidden; if (!d.hidden) ($('mapSearch') as HTMLInputElement).focus(); };
     $('mapSearch').oninput = (e) => this.renderMapGrid((e.target as HTMLInputElement).value);
+    document.querySelectorAll<HTMLButtonElement>('#mapTabs button').forEach((b) => {
+      b.onclick = () => { this.cat = b.dataset.cat as MapCat; this.renderMapGrid(($('mapSearch') as HTMLInputElement).value); };
+    });
     $('upload').onchange = (e) => {
       const f = (e.target as HTMLInputElement).files?.[0];
       if (!f) return;
@@ -302,10 +325,10 @@ export class App {
     };
 
     // view
-    const view = (id: string, key: 'storySquares' | 'opacity' | 'figureScale' | 'relief') => {
+    const view = (id: string, key: 'storySquares' | 'opacity' | 'figureScale' | 'relief' | 'cover') => {
       $(id).oninput = (e) => { this.scene.setView({ [key]: Number((e.target as HTMLInputElement).value) }); store.saveView(this.scene.view); };
     };
-    view('storyH', 'storySquares'); view('opacity', 'opacity'); view('figScale', 'figureScale'); view('relief', 'relief');
+    view('storyH', 'storySquares'); view('opacity', 'opacity'); view('figScale', 'figureScale'); view('relief', 'relief'); view('cover', 'cover');
     $('labels').onchange = (e) => { this.scene.setView({ labels: (e.target as HTMLInputElement).checked }); store.saveView(this.scene.view); };
     $('hiq').onchange = (e) => { this.scene.setView({ quality: (e.target as HTMLInputElement).checked ? 'high' : 'low' }); store.saveView(this.scene.view); };
 
@@ -351,7 +374,7 @@ export class App {
       case 'p': this.pickKind(this.placeSide); break;
       case 'f': this.pickKind('friendly'); break;
       case 'x': this.pickKind('enemy'); break;
-      case 'b': this.setMode('walls'); break;
+      case 'b': if (!this.scene.isTerrain) this.setMode('walls'); break;
       case 'm': $('mapsToggle').click(); break;
       case 'u': this.toggleUi(); break;
       case 'h': this.scene.home(); break;
@@ -443,6 +466,7 @@ export class App {
     ($('opacity') as HTMLInputElement).value = String(v.opacity);
     ($('figScale') as HTMLInputElement).value = String(v.figureScale);
     ($('relief') as HTMLInputElement).value = String(v.relief);
+    ($('cover') as HTMLInputElement).value = String(v.cover);
     ($('labels') as HTMLInputElement).checked = v.labels;
     ($('hiq') as HTMLInputElement).checked = v.quality === 'high';
   }
@@ -569,4 +593,11 @@ function loadImage(src: string) {
     img.onerror = rej;
     img.src = src;
   });
+}
+
+/** a stable per-map seed, so a map's trees and hills come out the same every visit */
+function hashSeed(id: string) {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return (h >>> 0) % 100000;
 }
