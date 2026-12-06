@@ -211,6 +211,7 @@ export class App {
     };
 
     document.querySelectorAll<HTMLButtonElement>('.modes button').forEach((b) => { b.onclick = () => this.setMode(b.dataset.mode as Mode); });
+    $('uiToggle').onclick = () => this.toggleUi();
     $('camHome').onclick = () => this.scene.home();
     $('camTop').onclick = () => this.scene.top();
     $('camLow').onclick = () => this.scene.low();
@@ -323,6 +324,7 @@ export class App {
       case 'x': this.pickKind('enemy'); break;
       case 'w': this.setMode('walls'); break;
       case 'm': $('mapsToggle').click(); break;
+      case 'u': this.toggleUi(); break;
       case 'h': this.scene.home(); break;
       case 't': this.scene.top(); break;
       case 'e': this.scene.low(); break;
@@ -355,6 +357,15 @@ export class App {
     $('placeHint').textContent = m === 'place'
       ? 'Click the map to place. Press Esc or V when done.'
       : 'Pick Friendly (F) or Enemy (X), then click the map. Drag figures to move them.';
+  }
+
+  /** hide or show every panel and label, leaving just the scene and the eye button */
+  private toggleUi() {
+    const hidden = document.body.classList.toggle('ui-hidden');
+    const b = $('uiToggle');
+    b.title = hidden ? 'Show the interface (U)' : 'Hide the interface (U)';
+    b.setAttribute('aria-label', hidden ? 'Show the interface' : 'Hide the interface');
+    b.setAttribute('aria-pressed', String(hidden));
   }
 
   private setGizmoMode(m: 'translate' | 'rotate') {

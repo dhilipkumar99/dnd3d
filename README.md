@@ -29,6 +29,7 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
 | See through | *Wall opacity* (View) sets how ghostly walls and upper floors are. The default is see-through, and 1 makes them solid with true colours. *Story height* sets the height of each level |
 | Fix walls & floors | **W** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |
+| Clean view | The **eye** button (top right) or **U** hides every panel and label; click it again to bring them back |
 | Cameras | **H** angled, **T** top-down, **E** eye level on the selected figure, Spin |
 | Share a scene | Export / Import writes or reads a `.dnd3d.json` file with the figures and wall edits |
 
