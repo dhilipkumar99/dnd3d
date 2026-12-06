@@ -20,9 +20,10 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Action | How |
 | --- | --- |
 | Pick a map | Click the title (top left) or press **M**. 57 maps ship with the site, or upload your own image |
-| Orbit / pan / zoom | Left-drag / right-drag / scroll |
+| Orbit / pan / zoom | Left-drag / right-drag / scroll. Hold the **arrow keys** to pan |
 | Place figures | Pick **Friendly** (**F**) or **Enemy** (**X**), choose a size, then click the board |
-| Move a figure | Drag it across the floor, or select it and drag the **X / Y / Z** gizmo arrows (red east–west, green up–down, blue north–south), as in brainiact's scalpel. The *Selected* panel has X/Y/Z sliders in feet. **Arrow keys** move it a square; **Shift+↑/↓** raise or lower it (flying, on a ledge) |
+| Move a figure | Drag it across the floor, or select it and drag the **X / Y / Z** gizmo arrows (red east–west, green up–down, blue north–south), as in brainiact's scalpel. The *Selected* panel has X/Y/Z sliders in feet. **Shift+arrows** move it a square; **Alt+↑/↓** raise or lower it (flying, on a ledge) |
+| Resize a figure | The **⤢** slider in *Selected* scales that one figure from 0.25× to 4× on top of its size class (double-click resets to 1×) |
 | Turn a figure | Select it and switch the handles to **Turn** (**G**), then drag the ring; or use the facing slider, or **Q** / **R** (45°, Shift for 15°) |
 | Delete a figure | Hover it and click the small trash icon by its name, or **Del**, or *Remove* |
 | Edit a figure | Click it: rename it, change its side or size, move or turn it, copy it (**D**) or remove it (**Del**) |

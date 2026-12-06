@@ -92,10 +92,11 @@
           <button data-gizmo="translate" class="on">✥ Move</button>
           <button data-gizmo="rotate">⟳ Turn</button>
         </div>
-        <div class="xyz" id="selXYZ" title="Drag the coloured gizmo arrows on the figure, or use these. Arrow keys move a square; Shift+↑/↓ raise and lower">
+        <div class="xyz" id="selXYZ" title="Drag the coloured gizmo arrows on the figure, or use these. Shift+arrows move a square; Alt+↑/↓ raise and lower">
           <label class="slider axis ax-x"><b>X</b><input id="selX" type="range" step="0.1" /><output id="selXo"></output></label>
           <label class="slider axis ax-y"><b>Y</b><input id="selY" type="range" step="0.1" min="0" /><output id="selYo"></output></label>
           <label class="slider axis ax-z"><b>Z</b><input id="selZ" type="range" step="0.1" /><output id="selZo"></output></label>
+          <label class="slider axis ax-s" title="This figure's size, 0.25× to 4× (double-click to reset)"><b>⤢</b><input id="selScale" type="range" step="0.01" /><output id="selScaleo"></output></label>
           <label class="slider axis ax-r" title="Facing; Q / R turn 45°, Shift+Q / R 15°"><b>⟳</b><input id="selR" type="range" min="0" max="359" step="1" /><output id="selRo"></output></label>
         </div>
         <div class="row btns">

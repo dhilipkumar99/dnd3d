@@ -1,5 +1,5 @@
 import { MapScene, uid, type Mode } from './scene/MapScene';
-import { AURA, SIDE_LABEL, type Allegiance, type SizeClass, type TokenData } from './scene/tokens';
+import { AURA, SCALE_MAX, SCALE_MIN, SIDE_LABEL, type Allegiance, type SizeClass, type TokenData } from './scene/tokens';
 import type { AnalyzeOptions } from './map/analyze';
 import { rle, store, unrle, type SceneFile } from './store';
 import { storyConfig, storyLabels, type StoryConfig } from './data/stories';
@@ -166,6 +166,8 @@ export class App {
     set('selZ', -b.h / 2, b.h / 2, t.z, ft(t.z + b.h / 2));
     const deg = Math.round(((((t.rot * 180) / Math.PI) % 360) + 360) % 360) % 360;
     set('selR', 0, 359, deg, `${deg}°`);
+    const sc = t.scale ?? 1;
+    set('selScale', Math.log2(SCALE_MIN), Math.log2(SCALE_MAX), Math.log2(sc), `${sc < 1 ? sc.toFixed(2) : sc.toFixed(1)}×`);
   }
 
   private renderRoster() {
@@ -242,6 +244,21 @@ export class App {
       const t = this.scene.tokenList().find((x) => x.id === id);
       if (t) this.showPosition(t);
     };
+    // log scale, so 0.25× to 4× has 1× in the middle
+    $('selScale').oninput = (e) => {
+      const id = sel();
+      if (!id) return;
+      this.scene.updateToken(id, { scale: Math.round(2 ** Number((e.target as HTMLInputElement).value) * 100) / 100 });
+      const t = this.scene.tokenList().find((x) => x.id === id);
+      if (t) this.showPosition(t);
+    };
+    $('selScale').ondblclick = () => {
+      const id = sel();
+      if (!id) return;
+      this.scene.updateToken(id, { scale: 1 });
+      const t = this.scene.tokenList().find((x) => x.id === id);
+      if (t) this.showPosition(t);
+    };
     this.segHandler('gizmoMode', (v) => this.setGizmoMode(v as 'translate' | 'rotate'), 'gizmo');
     $('selRotL').onclick = () => this.rotateSelected(Math.PI / 4);
     $('selRotR').onclick = () => this.rotateSelected(-Math.PI / 4);
@@ -305,6 +322,8 @@ export class App {
     };
 
     window.addEventListener('keydown', (e) => this.key(e));
+    window.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) this.scene.setPanKey(e.key.toLowerCase(), false); });
+    window.addEventListener('blur', () => this.scene.clearPanKeys());
     window.addEventListener('beforeunload', () => this.flushSaves());
     window.addEventListener('hashchange', () => {
       const id = new URLSearchParams(location.hash.slice(1)).get('map');
@@ -335,10 +354,19 @@ export class App {
       case '[': case 'pagedown': this.scene.setFocus(this.scene.focus - 1); this.renderStories(); break;
       case ']': case 'pageup': this.scene.setFocus(this.scene.focus + 1); this.renderStories(); break;
       case '1': case '2': case '3': case '4': case '5': case '6': this.scene.setFocus(Number(e.key) - 1); this.renderStories(); break;
-      case 'arrowleft': if (id) { this.scene.nudgeSelected(-1, 0, 0); e.preventDefault(); } break;
-      case 'arrowright': if (id) { this.scene.nudgeSelected(1, 0, 0); e.preventDefault(); } break;
-      case 'arrowup': if (id) { this.scene.nudgeSelected(0, e.shiftKey ? 1 : 0, e.shiftKey ? 0 : -1); e.preventDefault(); } break;
-      case 'arrowdown': if (id) { this.scene.nudgeSelected(0, e.shiftKey ? -1 : 0, e.shiftKey ? 0 : 1); e.preventDefault(); } break;
+      // arrows pan the camera; Shift+arrows move the selected figure a square, Alt+↑/↓ raise or lower it
+      case 'arrowleft': case 'arrowright': case 'arrowup': case 'arrowdown': {
+        e.preventDefault();
+        const k = e.key.toLowerCase();
+        if (id && (e.shiftKey || e.altKey)) {
+          if (e.repeat && e.altKey) break;
+          const dx = k === 'arrowleft' ? -1 : k === 'arrowright' ? 1 : 0;
+          const v = k === 'arrowup' ? 1 : k === 'arrowdown' ? -1 : 0;
+          if (e.altKey) this.scene.nudgeSelected(0, v, 0);
+          else this.scene.nudgeSelected(dx, 0, -v);
+        } else this.scene.setPanKey(k, true);
+        break;
+      }
       case 'delete': case 'backspace': if (id) { this.scene.removeToken(id); e.preventDefault(); } break;
       case 'escape':
         if (!$('maps').hidden) $('maps').hidden = true;

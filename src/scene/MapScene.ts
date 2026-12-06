@@ -85,6 +85,8 @@ export class MapScene {
   private gizmo: TransformControls;
   private anchor = new THREE.Object3D();
   private gizmoDragging = false;
+  /** arrow keys held down, for keyboard panning */
+  private panKeys = new Set<string>();
   /** move (x/y/z arrows) or turn (a yaw ring) */
   gizmoMode: 'translate' | 'rotate' = 'translate';
   /** figure under the pointer, which gets the trash button */
@@ -604,6 +606,32 @@ export class MapScene {
     this.onSelect?.({ ...t.data });
   }
 
+  /** hold an arrow key to pan the camera across the board */
+  setPanKey(key: string, down: boolean) {
+    if (down) { this.panKeys.add(key); this.camAnim = null; } else this.panKeys.delete(key);
+  }
+  clearPanKeys() { this.panKeys.clear(); }
+
+  private panStep(dt: number) {
+    const k = this.panKeys;
+    const dx = (k.has('arrowright') ? 1 : 0) - (k.has('arrowleft') ? 1 : 0);
+    const dz = (k.has('arrowup') ? 1 : 0) - (k.has('arrowdown') ? 1 : 0);
+    if (!dx && !dz) return;
+    const fwd = new THREE.Vector3().subVectors(this.controls.target, this.camera.position).setY(0);
+    if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).setY(0);
+    if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
+    fwd.normalize();
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    // faster when zoomed out, so a press covers about the same share of the screen
+    const speed = this.camera.position.distanceTo(this.controls.target) * 0.85 * dt;
+    const move = right.multiplyScalar(dx * speed).addScaledVector(fwd, dz * speed);
+    const lim = this.span * 0.8, t = this.controls.target;
+    move.x = THREE.MathUtils.clamp(t.x + move.x, -lim, lim) - t.x;
+    move.z = THREE.MathUtils.clamp(t.z + move.z, -lim, lim) - t.z;
+    t.add(move);
+    this.camera.position.add(move);
+  }
+
   /** board size, for the x / y / z sliders */
   bounds() {
     return { w: this.grid?.w ?? 0, h: this.grid?.h ?? 0, square: this.square, maxY: this.maxElevation() };
@@ -881,6 +909,7 @@ export class MapScene {
       this.controls.target.lerpVectors(a.tFrom, a.tTo, e);
       if (a.t >= 1) this.camAnim = null;
     }
+    this.panStep(dt);
     this.controls.update();
     this.forestMat.uniforms.uCam.value.copy(this.camera.position);
     for (const tok of this.tokens.values()) tok.tick(dt, t);
@@ -895,7 +924,7 @@ export class MapScene {
     const v = new THREE.Vector3();
     const hv = this.hovered;
     if (hv) {
-      const s = this.square * this.view.figureScale * ({ tiny: 0.5, small: 0.8, medium: 1, large: 2, huge: 3 })[hv.data.size];
+      const s = hv.worldSize;
       v.set(hv.data.x, hv.group.position.y + s * 1.45 + hv.lift * this.square * 0.6, hv.data.z).project(this.camera);
       const lab = this.labels.get(hv.data.id);
       const lw = this.view.labels && lab && lab.style.display !== 'none' ? lab.offsetWidth / 2 + 4 : -10;
@@ -910,7 +939,7 @@ export class MapScene {
     for (const tok of this.tokens.values()) {
       const lab = this.labels.get(tok.data.id);
       if (!lab) continue;
-      const s = this.square * this.view.figureScale * ({ tiny: 0.5, small: 0.8, medium: 1, large: 2, huge: 3 })[tok.data.size];
+      const s = tok.worldSize;
       v.set(tok.data.x, tok.group.position.y + s * 1.45 + tok.lift * this.square * 0.6, tok.data.z).project(this.camera);
       const vis = tok.group.visible && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
       lab.style.display = vis && tok.data.name ? '' : 'none';

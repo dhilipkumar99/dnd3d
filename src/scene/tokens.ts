@@ -24,7 +24,11 @@ export interface TokenData {
   level?: number;
   /** height above that storey's floor, world units (flying, on a ledge) */
   y?: number;
+  /** fine size multiplier on top of the size class, 0.25 to 4 */
+  scale?: number;
 }
+
+export const SCALE_MIN = 0.25, SCALE_MAX = 4;
 
 export const AURA: Record<Allegiance, string> = { friendly: '#2f8cff', enemy: '#ff2b3c' };
 export const SIDE_LABEL: Record<Allegiance, string> = { friendly: 'Ally', enemy: 'Enemy' };
@@ -38,6 +42,8 @@ export function normalizeToken(d: TokenData): TokenData {
   d.allegiance = d.allegiance === 'enemy' ? 'enemy' : 'friendly';
   if (!(d.size in SIZE_SCALE)) d.size = 'medium';
   if (!(Number(d.y) > 0)) d.y = 0;
+  const k = Number(d.scale);
+  d.scale = Number.isFinite(k) && k > 0 ? Math.min(SCALE_MAX, Math.max(SCALE_MIN, k)) : 1;
   return d;
 }
 
@@ -147,7 +153,7 @@ export class Token {
   /** refresh after a size or side change */
   rebuild() {
     const d = normalizeToken(this.data);
-    const sc = SIZE_SCALE[d.size] * this.square;
+    const sc = this.worldSize;
     const aura = new THREE.Color(AURA[d.allegiance]);
     this.body.geometry = figureGeometry(d.allegiance);
     this.figure.scale.setScalar(sc);
@@ -177,7 +183,10 @@ export class Token {
   }
 
   /** world height of the figure's middle, where the move gizmo sits */
-  get midY() { return SIZE_SCALE[this.data.size] * this.square * HEIGHT * 0.5; }
+  get midY() { return this.worldSize * HEIGHT * 0.5; }
+
+  /** world size of the figure: board square times size class times fine scale */
+  get worldSize() { return SIZE_SCALE[this.data.size] * (this.data.scale ?? 1) * this.square; }
 
   sync() {
     this.group.position.set(this.data.x, this.baseY() + (this.data.y ?? 0), this.data.z);
