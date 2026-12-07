@@ -59,12 +59,21 @@ interface House {
   /** roof rise over half the span */
   pitch: number;
   id: number;
+  /** sides pressed against a neighbour (party walls), never seen, so not drawn */
+  hide?: number[];
 }
 
 const TIMBER: RGB = [0.2, 0.13, 0.08];
 const STONE: RGB = [0.46, 0.43, 0.39];
 const GLASS: RGB = [0.05, 0.055, 0.07];
 const LAMP: RGB = [1.0, 0.7, 0.32];
+
+/**
+ * Bead spacing for buildings: fine next to the board, coarser with distance where fog
+ * hides the detail anyway.
+ */
+const BEAD = 0.11;
+const beadSpacing = (sq: number, far: number) => sq * BEAD * Math.pow(far, 1.35);
 
 /** colour of a point on a house wall; u runs along the wall, y is height above the house's ground */
 function wallColor(h: House, side: number, s: number, u: number, L: number, y: number, door: boolean, sq: number): { c: RGB; glow: boolean } {
@@ -107,8 +116,8 @@ function pushHouse(c: Ctx, h: House) {
   const { out, rng, sq } = c;
   const cx = (h.x0 + h.x1) / 2, cz = (h.z0 + h.z1) / 2;
   const far = c.far(cx, cz);
-  const sp = sq * 0.2 * far;
-  const ps = sp * 1.05;
+  const sp = beadSpacing(sq, far);
+  const ps = sp * 1.15;
   const gy = Math.min(c.ground(h.x0, h.z0), c.ground(h.x1, h.z0), c.ground(h.x0, h.z1), c.ground(h.x1, h.z1), c.ground(cx, cz));
   const sink = sq * 0.5;
   const top = h.storeys * h.sh;
@@ -126,6 +135,7 @@ function pushHouse(c: Ctx, h: House) {
     const x0 = h.x0 - o, x1 = h.x1 + o, z0 = h.z0 - o, z1 = h.z1 + o;
     const y0 = s === 0 ? -sink : s * h.sh, y1 = (s + 1) * h.sh;
     for (let side = 0; side < 4; side++) {
+      if (h.hide?.includes(side)) continue;
       const alongX = side < 2;
       const L = alongX ? x1 - x0 : z1 - z0;
       const nx = side === 2 ? -1 : side === 3 ? 1 : 0, nz = side === 0 ? -1 : side === 1 ? 1 : 0;
@@ -170,6 +180,7 @@ function pushHouse(c: Ctx, h: House) {
   }
   // gable ends: triangles of plaster and timber over the end walls
   for (const end of [0, 1]) {
+    if (h.hide?.includes(h.ridgeX ? 2 + end : end)) continue;
     const at = h.ridgeX ? (end ? x1 : x0) : (end ? z1 : z0);
     const k = h.ridgeX ? shade(end ? 1 : -1, 0, 0) : shade(0, 0, end ? 1 : -1);
     for (let y = 0; y < rise; y += sp) {
@@ -201,7 +212,7 @@ function pushHouse(c: Ctx, h: House) {
 function pushTower(c: Ctx, cx: number, cz: number, r: number, H: number, roof: RGB, id: number) {
   const { out, rng, sq } = c;
   const far = c.far(cx, cz);
-  const sp = sq * 0.2 * far, ps = sp * 1.05;
+  const sp = beadSpacing(sq, far), ps = sp * 1.15;
   const gy = c.ground(cx, cz) - sq * 0.4;
   const anchor: [number, number, number] = [cx, gy + H * 0.55, cz];
   const jit = () => (rng() - 0.5) * sp * 0.7;
@@ -463,14 +474,14 @@ function cityBlock(c: Ctx, x0: number, z0: number, x1: number, z1: number, nextI
   const { rng, sq } = c;
   const depth = Math.min(sq * 4.2, (z1 - z0) / 2, (x1 - x0) / 2);
   const gap = sq * 0.12;
-  const make = (hx0: number, hz0: number, hx1: number, hz1: number, door: number) => {
+  const make = (hx0: number, hz0: number, hx1: number, hz1: number, door: number, hide: number[]) => {
     const roof = ROOFS[Math.floor(rng() * ROOFS.length)];
     const frontX = door < 2; // the street front runs along x
     pushHouse(c, {
       x0: hx0, z0: hz0, x1: hx1, z1: hz1, storeys: 3, sh: sq * (1.85 + rng() * 0.35),
       ridgeX: rng() < 0.6 ? frontX : !frontX, roof: roof.c, roofKind: roof.k,
       plaster: PLASTERS[Math.floor(rng() * PLASTERS.length)], stone: rng() < 0.7, door,
-      jetty: sq * (rng() < 0.7 ? 0.18 : 0), chimney: rng() < 0.3, pitch: 0.9 + rng() * 0.4, id: nextId(),
+      jetty: sq * (rng() < 0.7 ? 0.18 : 0), chimney: rng() < 0.3, pitch: 0.9 + rng() * 0.4, id: nextId(), hide,
     });
   };
   // fronts on the -z and +z streets, running along x
@@ -479,7 +490,9 @@ function cityBlock(c: Ctx, x0: number, z0: number, x1: number, z1: number, nextI
     while (x < x1 - sq * 1.5) {
       const wd = Math.min(x1 - x, sq * (2.6 + rng() * 1.6));
       const za = side === 0 ? z0 : z1 - depth, zb = side === 0 ? z0 + depth : z1;
-      make(x + gap, za + gap, x + wd - gap, zb - gap, side);
+      // the side walls between neighbours in a row are party walls
+      const hide = [...(x > x0 ? [2] : []), ...(x + wd < x1 - sq * 1.5 ? [3] : [])];
+      make(x + gap, za + gap, x + wd - gap, zb - gap, side, hide);
       x += wd;
     }
   }
@@ -489,7 +502,7 @@ function cityBlock(c: Ctx, x0: number, z0: number, x1: number, z1: number, nextI
     while (z < z1 - depth - sq * 1.5) {
       const wd = Math.min(z1 - depth - z, sq * (2.6 + rng() * 1.6));
       const xa = side === 2 ? x0 : x1 - depth, xb = side === 2 ? x0 + depth : x1;
-      make(xa + gap, z + gap, xb - gap, z + wd - gap, side);
+      make(xa + gap, z + gap, xb - gap, z + wd - gap, side, [0, 1]);
       z += wd;
     }
   }
