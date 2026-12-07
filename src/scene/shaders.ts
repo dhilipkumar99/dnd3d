@@ -290,6 +290,17 @@ export const forestVert = /* glsl */ `
         vec2 q = abs(hit) - uHalf;
         occl = 1.0 - smoothstep(0.0, uFeather, max(q.x, q.y));
       }
+      // anything standing between the camera and the board's centre that rises above the
+      // line of sight (tall houses, or trees when the camera is low)
+      vec2 c = uCam.xz;
+      float t = dot(aAnchor.xz - c, -c) / max(dot(c, c), 1e-3);
+      if (t > 0.0 && t < 1.0 && aAnchor.y * 2.2 > uCam.y * (1.0 - t)) {
+        float side = length(aAnchor.xz - (c - t * c));
+        float r0 = min(uHalf.x, uHalf.y) * 0.8;
+        occl = max(occl, 1.0 - smoothstep(r0, r0 + uFeather, side));
+      }
+      // and anything right in front of the lens
+      occl = max(occl, 1.0 - smoothstep(uFeather * 1.5, uFeather * 2.5, distance(uCam, aAnchor)));
       if (occl > aRand * 0.9 + 0.05) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
     }
     vec4 mv = modelViewMatrix * vec4(p, 1.0);

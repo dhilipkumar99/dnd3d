@@ -7,6 +7,7 @@ import { WALLS } from './data/walls';
 import { TERRAIN } from './data/terrain';
 import { CLUSTERS } from './data/terrainClusters';
 import { CATEGORIES } from './data/categories';
+import { SURROUNDS, type Surround } from './scene/surround';
 
 type MapCat = 'buildings' | 'terrain';
 interface MapInfo { id: string; title: string; w: number; h: number; src?: string; cat?: MapCat }
@@ -377,6 +378,10 @@ export class App {
     };
     view('storyH', 'storySquares'); view('opacity', 'opacity'); view('figScale', 'figureScale'); view('relief', 'relief'); view('cover', 'cover');
     $('labels').onchange = (e) => { this.scene.setView({ labels: (e.target as HTMLInputElement).checked }); store.saveView(this.scene.view); };
+    const env = $('surround') as HTMLSelectElement;
+    env.innerHTML = SURROUNDS.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
+    env.value = this.scene.view.surround;
+    env.onchange = () => { this.scene.setView({ surround: env.value as Surround }); store.saveView(this.scene.view); env.blur(); };
 
     // roster
     $('clearAll').onclick = () => {
@@ -514,6 +519,7 @@ export class App {
     ($('relief') as HTMLInputElement).value = String(v.relief);
     ($('cover') as HTMLInputElement).value = String(v.cover);
     ($('labels') as HTMLInputElement).checked = v.labels;
+    ($('surround') as HTMLSelectElement).value = v.surround;
   }
 
   private syncWallInputs() {

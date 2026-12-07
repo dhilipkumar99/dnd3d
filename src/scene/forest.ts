@@ -13,7 +13,7 @@ export interface ForestPoints {
   count: number;
 }
 
-function mulberry32(a: number) {
+export function mulberry32(a: number) {
   return () => {
     a |= 0; a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -32,9 +32,9 @@ function vnoise(x: number, y: number) {
   const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-const fbm = (x: number, y: number) => vnoise(x, y) * 0.55 + vnoise(x * 2.1, y * 2.1) * 0.3 + vnoise(x * 4.3, y * 4.3) * 0.15;
+export const fbm = (x: number, y: number) => vnoise(x, y) * 0.55 + vnoise(x * 2.1, y * 2.1) * 0.3 + vnoise(x * 4.3, y * 4.3) * 0.15;
 
-class Out {
+export class Out {
   pos: number[] = []; col: number[] = []; size: number[] = []; rand: number[] = []; anc: number[] = [];
   constructor(private rng: () => number) {}
   push(x: number, y: number, z: number, r: number, g: number, b: number, s: number, a: [number, number, number]) {
@@ -42,7 +42,7 @@ class Out {
   }
 }
 
-const NEVER: [number, number, number] = [0, -1e4, 0];
+export const NEVER: [number, number, number] = [0, -1e4, 0];
 
 
 /** what surrounds an outdoor map: ground colour, which trees and how many */
@@ -81,6 +81,71 @@ export const LOOKS: Record<string, ForestLook> = {
   cave: { floor: [0.2, 0.17, 0.25], trees: 0, conifer: 0, leaf: [1, 1, 1], bush: 0, hills: 2.4 },
   moor: { floor: [0.25, 0.22, 0.15], trees: 0.2, conifer: 0.7, leaf: [1, 0.95, 0.8], bush: 1.3, hills: 1.2 },
 };
+
+const SUN = [-0.45, 0.75, 0.48];
+
+/** a conifer of tiered cones on a short trunk; far > 1 makes it coarser */
+export function pushConifer(out: Out, rng: () => number, x: number, gy: number, z: number, sq: number, far: number, lf: number[], snow = false) {
+  const ps = sq * 0.33 * Math.min(1.8, far);
+  const thin = 1 / Math.min(2.2, far * far);
+  const H = sq * (8 + rng() * 7);
+  const Rb = H * (0.22 + rng() * 0.06);
+  const c0 = H * (0.12 + rng() * 0.06);
+  const anchor: [number, number, number] = [x, gy + H * 0.55, z];
+  const hue = rng();
+  const n = Math.floor((520 + H * 4) * thin);
+  for (let i = 0; i < n; i++) {
+    const t = Math.pow(rng(), 0.8);
+    const y = c0 + t * (H - c0);
+    const tier = 0.72 + 0.28 * ((t * (5 + hue * 2)) % 1);
+    const rad = Rb * (1 - t) * tier;
+    const a = rng() * Math.PI * 2;
+    const rr = rad * Math.sqrt(0.55 + 0.45 * rng());
+    const px = Math.cos(a) * rr, pz = Math.sin(a) * rr;
+    const lit = 0.55 + 0.45 * Math.max(0, (Math.cos(a) * SUN[0] + Math.sin(a) * SUN[2]) * 0.7 + SUN[1] * t * 0.6);
+    const inner = rr / Math.max(rad, 1e-3);
+    const g = (0.16 + 0.08 * hue) * lit * (0.6 + 0.4 * inner);
+    if (snow && rng() < 0.4 + 0.3 * lit - 0.3) { const sn = 0.6 + 0.35 * lit; out.push(x + px, gy + y + sq * 0.1, z + pz, sn * 0.92, sn * 0.95, sn, ps, anchor); continue; }
+    out.push(x + px, gy + y, z + pz, g * 0.42 * lf[0], g * lf[1], g * (0.55 + 0.2 * hue) * lf[2], ps, anchor);
+  }
+  const tn = Math.floor(24 * thin) + 4;
+  for (let i = 0; i < tn; i++) {
+    const y = rng() * c0 * 1.3, a = rng() * Math.PI * 2, r = sq * 0.22;
+    out.push(x + Math.cos(a) * r, gy + y, z + Math.sin(a) * r, 0.2, 0.13, 0.08, ps * 0.8, anchor);
+  }
+}
+
+/** a broadleaf tree: a few clustered crown blobs on a trunk */
+export function pushBroadleaf(out: Out, rng: () => number, x: number, gy: number, z: number, sq: number, far: number, lf: number[]) {
+  const ps = sq * 0.33 * Math.min(1.8, far);
+  const thin = 1 / Math.min(2.2, far * far);
+  const H = sq * (6 + rng() * 5);
+  const crownY = H * 0.68;
+  const anchor: [number, number, number] = [x, gy + crownY, z];
+  const blobs = 3 + Math.floor(rng() * 4);
+  const tint = rng();
+  const n = Math.floor((560 + H * 4) * thin);
+  const bl: [number, number, number, number][] = [];
+  for (let b = 0; b < blobs; b++) {
+    const a = rng() * Math.PI * 2, r = sq * (0.4 + rng() * 1.4);
+    bl.push([Math.cos(a) * r, crownY + (rng() - 0.3) * sq * 1.6, Math.sin(a) * r, sq * (1.5 + rng() * 1.4)]);
+  }
+  for (let i = 0; i < n; i++) {
+    const b = bl[Math.floor(rng() * blobs)];
+    const u = rng() * 2 - 1, a = rng() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+    const nx = s * Math.cos(a), ny = u, nz = s * Math.sin(a);
+    const depth = 0.7 + 0.3 * Math.sqrt(rng());
+    const px = b[0] + nx * b[3] * depth, py = b[1] + ny * b[3] * 0.8 * depth, pz = b[2] + nz * b[3] * depth;
+    const lit = 0.5 + 0.5 * Math.max(0, nx * SUN[0] + ny * SUN[1] + nz * SUN[2]);
+    const g = (0.2 + 0.08 * tint) * lit * (0.7 + 0.3 * depth);
+    out.push(x + px, gy + py, z + pz, Math.min(1, g * (0.5 + 0.25 * tint) * lf[0]), Math.min(1, g * lf[1]), Math.min(1, g * 0.35 * lf[2]), ps * 1.05, anchor);
+  }
+  const tn = Math.floor(40 * thin) + 6;
+  for (let i = 0; i < tn; i++) {
+    const y = rng() * crownY, a = rng() * Math.PI * 2, r = sq * 0.3 * (1 - (y / crownY) * 0.4);
+    out.push(x + Math.cos(a) * r, gy + y, z + Math.sin(a) * r, 0.24, 0.16, 0.1, ps * 0.85, anchor);
+  }
+}
 
 export function buildForest(w: number, h: number, square: number, seed = 7, look?: ForestLook): ForestPoints {
   const rng = mulberry32(seed);
@@ -166,69 +231,14 @@ export function buildForest(w: number, h: number, square: number, seed = 7, look
     trees.push([x, z, 1 + d / (span * 0.9)]);
   }
 
-  const SUN = [-0.45, 0.75, 0.48];
   for (const [x, z, far] of trees) {
     // sparse biomes thin the tree line after placement (rejection alone saturates over many tries)
     if (look && look.trees < 1 && rng() > look.trees) continue;
     const gy = ground(x, z);
     const conifer = rng() < (look?.conifer ?? 0.62);
     const lf = look?.leaf ?? [1, 1, 1];
-    const ps = sq * 0.33 * Math.min(1.8, far);
-    const thin = 1 / Math.min(2.2, far * far);
-    if (conifer) {
-      const H = sq * (8 + rng() * 7);
-      const Rb = H * (0.22 + rng() * 0.06);
-      const c0 = H * (0.12 + rng() * 0.06);
-      const anchor: [number, number, number] = [x, gy + H * 0.55, z];
-      const hue = rng();
-      const n = Math.floor((520 + H * 4) * thin);
-      for (let i = 0; i < n; i++) {
-        const t = Math.pow(rng(), 0.8);
-        const y = c0 + t * (H - c0);
-        const tier = 0.72 + 0.28 * ((t * (5 + hue * 2)) % 1);
-        const rad = Rb * (1 - t) * tier;
-        const a = rng() * Math.PI * 2;
-        const rr = rad * Math.sqrt(0.55 + 0.45 * rng());
-        const px = Math.cos(a) * rr, pz = Math.sin(a) * rr;
-        const lit = 0.55 + 0.45 * Math.max(0, (Math.cos(a) * SUN[0] + Math.sin(a) * SUN[2]) * 0.7 + SUN[1] * t * 0.6);
-        const inner = rr / Math.max(rad, 1e-3);
-        const g = (0.16 + 0.08 * hue) * lit * (0.6 + 0.4 * inner);
-        if (look?.snow && rng() < 0.4 + 0.3 * lit - 0.3) { const sn = 0.6 + 0.35 * lit; out.push(x + px, gy + y + sq * 0.1, z + pz, sn * 0.92, sn * 0.95, sn, ps, anchor); continue; }
-        out.push(x + px, gy + y, z + pz, g * 0.42 * lf[0], g * lf[1], g * (0.55 + 0.2 * hue) * lf[2], ps, anchor);
-      }
-      const tn = Math.floor(24 * thin) + 4;
-      for (let i = 0; i < tn; i++) {
-        const y = rng() * c0 * 1.3, a = rng() * Math.PI * 2, r = sq * 0.22;
-        out.push(x + Math.cos(a) * r, gy + y, z + Math.sin(a) * r, 0.2, 0.13, 0.08, ps * 0.8, anchor);
-      }
-    } else {
-      const H = sq * (6 + rng() * 5);
-      const crownY = H * 0.68;
-      const anchor: [number, number, number] = [x, gy + crownY, z];
-      const blobs = 3 + Math.floor(rng() * 4);
-      const tint = rng();
-      const n = Math.floor((560 + H * 4) * thin);
-      const bl: [number, number, number, number][] = [];
-      for (let b = 0; b < blobs; b++) {
-        const a = rng() * Math.PI * 2, r = sq * (0.4 + rng() * 1.4);
-        bl.push([Math.cos(a) * r, crownY + (rng() - 0.3) * sq * 1.6, Math.sin(a) * r, sq * (1.5 + rng() * 1.4)]);
-      }
-      for (let i = 0; i < n; i++) {
-        const b = bl[Math.floor(rng() * blobs)];
-        const u = rng() * 2 - 1, a = rng() * Math.PI * 2, s = Math.sqrt(1 - u * u);
-        const nx = s * Math.cos(a), ny = u, nz = s * Math.sin(a);
-        const depth = 0.7 + 0.3 * Math.sqrt(rng());
-        const px = b[0] + nx * b[3] * depth, py = b[1] + ny * b[3] * 0.8 * depth, pz = b[2] + nz * b[3] * depth;
-        const lit = 0.5 + 0.5 * Math.max(0, nx * SUN[0] + ny * SUN[1] + nz * SUN[2]);
-        const g = (0.2 + 0.08 * tint) * lit * (0.7 + 0.3 * depth);
-        out.push(x + px, gy + py, z + pz, Math.min(1, g * (0.5 + 0.25 * tint) * lf[0]), Math.min(1, g * lf[1]), Math.min(1, g * 0.35 * lf[2]), ps * 1.05, anchor);
-      }
-      const tn = Math.floor(40 * thin) + 6;
-      for (let i = 0; i < tn; i++) {
-        const y = rng() * crownY, a = rng() * Math.PI * 2, r = sq * 0.3 * (1 - (y / crownY) * 0.4);
-        out.push(x + Math.cos(a) * r, gy + y, z + Math.sin(a) * r, 0.24, 0.16, 0.1, ps * 0.85, anchor);
-      }
-    }
+    if (conifer) pushConifer(out, rng, x, gy, z, sq, far, lf, !!look?.snow);
+    else pushBroadleaf(out, rng, x, gy, z, sq, far, lf);
   }
 
   // ── undergrowth: bushes and ferns between the trees and along the board's edge ──
@@ -252,9 +262,12 @@ export function buildForest(w: number, h: number, square: number, seed = 7, look
     }
   }
 
-  const count = out.size.length;
+  return finish(out);
+}
+
+export function finish(out: Out): ForestPoints {
   return {
     position: new Float32Array(out.pos), color: new Float32Array(out.col), size: new Float32Array(out.size),
-    rand: new Float32Array(out.rand), anchor: new Float32Array(out.anc), count,
+    rand: new Float32Array(out.rand), anchor: new Float32Array(out.anc), count: out.size.length,
   };
 }

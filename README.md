@@ -32,6 +32,7 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
 | See through | *Wall opacity* (View) sets how ghostly walls and upper floors are. The default is see-through, and 1 makes them solid with true colours. *Story height* sets the height of each level |
 | Fix walls & floors | **B** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |
+| Surroundings | *Surroundings* (View) picks what's around the board: **Default** (each map's own forest or landscape), a **Medieval city** of three-storey timber houses and church towers, a **Medieval town** of one- and two-storey cottages with gardens and fields, an open **Grassy field** or an open **Snowy field**. The choice applies to every map and is remembered |
 | Outdoor maps | Figures stand on the ground, banks, decks and bridges. Tree crowns open up over any figure beneath them. *Terrain height* (View) exaggerates or flattens the hills, and *Tree cover* thins the canopy |
 | Clean view | The **eye** button (top right) or **U** hides every panel, leaving only the scene and the figures' names; click it again to bring them back |
 | Cameras | **H** angled, **T** top-down, **E** eye level on the selected figure, Spin |
@@ -102,6 +103,25 @@ edges, pews and furniture as walls. It also missed walls on stone floors that ma
 walls (brewery, church, frost hall, bank). The brush fixes what remains on any map.
 Edits are stored per map under a new key, so edits painted over the old detection don't
 carry over.
+
+### Other surroundings
+
+`src/scene/surround.ts` builds the other choices in the same particles, drawn by the forest's
+shader:
+
+- **City and town.** A street grid starts from a square around the board.
+  - City blocks are rings of narrow three-storey houses round a back court: a stone ground
+    floor, jettied timber-framed upper storeys, lit and dark windows, gabled tile or slate
+    roofs and chimneys. A few church towers rise over the roofs, and the streets are cobbled.
+  - Town blocks hold one to three cottages (one or two storeys, thatch or tile) with fenced
+    gardens, trees and bushes. Further out the blocks become ploughed and ripening fields
+    with the odd barn.
+- **Fields.** Rolling grass with blades and drifts of wildflowers, or snow with dry tufts, frost
+  glitter and boulders, plus a few lone trees in the distance. The snowfield has a paler sky.
+
+Every building and tree carries an anchor, so the shader cuts it away when it would hide the
+board: when the ray through it lands on the board, when it rises above the sight line from a
+low camera to the board's centre, or when it is right in front of the lens.
 
 ## Outdoor terrain
 

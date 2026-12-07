@@ -9,6 +9,7 @@ import { buildFloor, buildStructure } from '../map/build';
 import { planStories, type StoryPlan } from '../map/stories';
 import { canopyVert, dustVert, forestVert, glowFrag, liquidFrag, liquidVert, mapFrag, mapVert, ringFrag, ringVert, skyFrag, skyVert, sparkFrag, sparkVert, structFrag, structVert } from './shaders';
 import { buildForest, LOOKS, type ForestLook } from './forest';
+import { buildSurround, SURROUNDS, type Surround } from './surround';
 import { buildTerrain, classify, shapeTerrain, standAt, type PointBuffers, type TerrainShape, type TerrainSpec } from '../map/terrain';
 
 /** figures whose spot the tree crowns open up over */
@@ -16,6 +17,20 @@ const MAX_FIGS = 24;
 
 const HORIZON = new THREE.Color('#33463b');
 const ZENITH = new THREE.Color('#0e1a26');
+const HORIZON0 = HORIZON.clone(), ZENITH0 = ZENITH.clone();
+/** a paler, colder sky over the snowfield */
+const SNOW_SKY = { horizon: new THREE.Color('#6f7f8f'), zenith: new THREE.Color('#1d2b3b') };
+
+/** the average colour of a map's outer border, for the surroundings to blend out of */
+function borderColor(rgb: Uint8Array, w: number, h: number): [number, number, number] {
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (x > 3 && y > 3 && x < w - 4 && y < h - 4) continue;
+    const i = (y * w + x) * 3;
+    r += rgb[i]; g += rgb[i + 1]; b += rgb[i + 2]; n++;
+  }
+  return [r / n / 255 * 0.8, g / n / 255 * 0.8, b / n / 255 * 0.8];
+}
 import { AURA, Token, type Allegiance, type TokenData } from './tokens';
 
 export type Mode = 'select' | 'place' | 'walls';
@@ -36,6 +51,8 @@ export interface ViewSettings {
   relief: number;
   /** outdoor maps: how much of the tree canopy is drawn, 0..1 */
   cover: number;
+  /** what surrounds the board: each map's own forest or biome ('default'), a city, a town, open grass or snow */
+  surround: Surround;
 }
 
 export class MapScene {
@@ -68,6 +85,8 @@ export class MapScene {
   private dust?: THREE.Points;
   private forest?: THREE.Points;
   private forestMat: THREE.ShaderMaterial;
+  /** what the surroundings were last built from, to rebuild them when the choice changes */
+  private envArgs?: { w: number; h: number; look?: ForestLook; edge: [number, number, number] };
   private dustMat: THREE.ShaderMaterial;
   private introStart = -1;
   private span = 300;
@@ -109,7 +128,7 @@ export class MapScene {
   placeTemplate: Omit<TokenData, 'id' | 'x' | 'z' | 'rot' | 'name'> & { name?: string } = {
     allegiance: 'friendly', size: 'medium',
   };
-  view: ViewSettings = { storySquares: 2.4, opacity: 0.1, labels: true, figureScale: 1.35, relief: 1, cover: 1 };
+  view: ViewSettings = { storySquares: 2.4, opacity: 0.1, labels: true, figureScale: 1.35, relief: 1, cover: 1, surround: 'default' };
 
   /** the outdoor map in view, if any: its shape gives figures their footing */
   private terrain?: { shape: TerrainShape; spec: TerrainSpec; seed: number };
@@ -302,7 +321,7 @@ export class MapScene {
     this.structMat.uniforms.uFocus.value = this.focus;
     this.span = Math.max(w, h);
     this.square = Math.min(w, h) / 24;
-    this.buildForest(w, h);
+    this.buildForest(w, h, undefined, borderColor(rgb, w, h));
     this.applyStoryHeight();
     this.composeWalls();
     this.rebuild(true);
@@ -342,14 +361,8 @@ export class MapScene {
     for (const o of [this.structure, this.dust]) if (o) { o.geometry.dispose(); this.scene.remove(o); }
     this.structure = this.dust = undefined;
     // the surroundings take the board's own border colour
-    let er = 0, eg = 0, eb = 0, en = 0;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      if (x > 3 && y > 3 && x < w - 4 && y < h - 4) continue;
-      const i = (y * w + x) * 3;
-      er += rgb[i]; eg += rgb[i + 1]; eb += rgb[i + 2]; en++;
-    }
-    const look: ForestLook = { ...(LOOKS[spec.biome] ?? LOOKS.forest), edge: [er / en / 255 * 0.8, eg / en / 255 * 0.8, eb / en / 255 * 0.8] };
-    this.buildForest(w, h, look);
+    const edge = borderColor(rgb, w, h);
+    this.buildForest(w, h, { ...(LOOKS[spec.biome] ?? LOOKS.forest), edge }, edge);
     this.applyStoryHeight();
     this.rebuild(true);
     this.home(false);
@@ -464,8 +477,14 @@ export class MapScene {
     for (; k < MAX_FIGS; k++) arr[k].w = 0;
   }
 
-  private buildForest(w: number, h: number, look?: ForestLook) {
-    const f = buildForest(w, h, this.square, 7, look);
+  private buildForest(w: number, h: number, look: ForestLook | undefined, edge: [number, number, number]) {
+    this.envArgs = { w, h, look, edge };
+    const kind = this.view.surround;
+    const f = kind === 'default' ? buildForest(w, h, this.square, 7, look) : buildSurround(kind, w, h, this.square, 7, edge);
+    // the snowfield gets a paler sky; everything else keeps the twilight
+    HORIZON.copy(kind === 'snow' ? SNOW_SKY.horizon : HORIZON0);
+    ZENITH.copy(kind === 'snow' ? SNOW_SKY.zenith : ZENITH0);
+    this.renderer.setClearColor(HORIZON, 1);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(f.position, 3));
     g.setAttribute('color', new THREE.BufferAttribute(f.color, 3));
@@ -599,7 +618,9 @@ export class MapScene {
 
   setView(v: Partial<ViewSettings>) {
     const scaleChanged = v.figureScale !== undefined && v.figureScale !== this.view.figureScale;
+    const envChanged = v.surround !== undefined && v.surround !== this.view.surround;
     Object.assign(this.view, v);
+    if (!SURROUNDS.some((o) => o.id === this.view.surround)) this.view.surround = 'default';
     delete (this.view as { quality?: unknown }).quality; // the old dense-particles toggle, from saved views
     this.applyStoryHeight();
     this.mapMat.uniforms.uRelief.value = this.view.relief;
@@ -619,6 +640,7 @@ export class MapScene {
     this.structMat.uniforms.uTint.value = solid ? 0 : 1 - smooth(0.35, 0.95, op);
     this.labelLayer.style.display = this.view.labels ? '' : 'none';
     if (scaleChanged) this.respawnTokens();
+    if (envChanged && this.envArgs) { const a = this.envArgs; this.buildForest(a.w, a.h, a.look, a.edge); }
   }
 
   private applyStoryHeight() {
