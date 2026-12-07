@@ -524,8 +524,13 @@ export class App {
       : 'Pick Friendly (F), Enemy (X) or Other (O), then click the map. Drag figures to move them.';
   }
 
-  /** hide or show every panel and label, leaving just the scene and the eye button */
+  /**
+   * Hide or show every panel, leaving just the scene, figure names and the eye button. Either
+   * way, put down whatever figure is selected or being placed (its panel, ring and gizmo).
+   */
   private toggleUi() {
+    if (this.scene.mode === 'place') this.setMode('select');
+    this.scene.selectById(null);
     const hidden = document.body.classList.toggle('ui-hidden');
     const b = $('uiToggle');
     b.title = hidden ? 'Show the interface (U)' : 'Hide the interface (U)';
