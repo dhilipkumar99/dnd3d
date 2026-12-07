@@ -3,6 +3,7 @@
 //   friendly: an armoured knight with sword, shield and cloak, in blue
 //   enemy:    a hulking horned brute with a great axe, in red
 //   other:    a hooded wanderer with a staff, green by default (or orange, yellow, indigo, violet)
+//   townsfolk: a villager in a brimmed hat and apron with a basket, in white
 
 import * as THREE from 'three';
 import { columnFrag, columnVert, figureVert, glowFrag, motesVert, ringFrag, ringVert, structFrag } from './shaders';
@@ -39,17 +40,19 @@ export const OTHER_COLORS: Record<OtherColor, { hex: string; label: string }> = 
   indigo: { hex: '#5a46ff', label: 'Indigo' },
   violet: { hex: '#b44dff', label: 'Violet' },
 };
-export const SIDES: Allegiance[] = ['friendly', 'enemy', 'other'];
+export const SIDES: Allegiance[] = ['friendly', 'enemy', 'other', 'townsfolk'];
+/** the sides picked and placed one at a time; townsfolk arrive three at a time instead */
+export const PLACEABLE: Allegiance[] = ['friendly', 'enemy', 'other'];
 
 export const SCALE_MIN = 0.25, SCALE_MAX = 4;
 
-export const AURA: Record<Allegiance, string> = { friendly: '#2f8cff', enemy: '#ff2b3c', other: OTHER_COLORS.green.hex };
+export const AURA: Record<Allegiance, string> = { friendly: '#2f8cff', enemy: '#ff2b3c', other: OTHER_COLORS.green.hex, townsfolk: '#ffffff' };
 
 /** a figure's colour: its side's, or for 'other' figures the colour picked for it */
 export function auraOf(d: { allegiance: Allegiance; color?: OtherColor }) {
   return d.allegiance === 'other' ? OTHER_COLORS[d.color ?? 'green']?.hex ?? AURA.other : AURA[d.allegiance];
 }
-export const SIDE_LABEL: Record<Allegiance, string> = { friendly: 'Ally', enemy: 'Enemy', other: 'Other' };
+export const SIDE_LABEL: Record<Allegiance, string> = { friendly: 'Ally', enemy: 'Enemy', other: 'Other', townsfolk: 'Townsfolk' };
 export const SIZE_SCALE: Record<SizeClass, number> = { tiny: 0.5, small: 0.8, medium: 1, large: 2, huge: 3 };
 
 /** saves from older versions had six kinds and a neutral side */
@@ -185,6 +188,8 @@ export class Token {
     this.moteMat.uniforms.uHeight.value = ch * 1.1;
     this.moteMat.uniforms.uRadius.value = fr * 0.95;
     for (const m of [this.ringMat, this.colMat, this.moteMat, this.bodyMat]) m.uniforms.uColor.value.copy(aura);
+    // white light adds up in all three channels: dim it so it doesn't drown the figure
+    if (d.allegiance === 'townsfolk') { this.ringMat.uniforms.uColor.value.multiplyScalar(0.5); this.colMat.uniforms.uColor.value.multiplyScalar(0.4); }
     this.pickables.length = 0;
     this.pickables.push(this.hit, this.ring);
     this.sync();

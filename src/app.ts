@@ -1,5 +1,5 @@
 import { MapScene, uid, type Mode } from './scene/MapScene';
-import { auraOf, OTHER_COLORS, SCALE_MAX, SCALE_MIN, SIDE_LABEL, SIDES, type Allegiance, type OtherColor, type SizeClass, type TokenData } from './scene/tokens';
+import { auraOf, OTHER_COLORS, PLACEABLE, SCALE_MAX, SCALE_MIN, SIDE_LABEL, SIDES, type Allegiance, type OtherColor, type SizeClass, type TokenData } from './scene/tokens';
 import type { AnalyzeOptions } from './map/analyze';
 import { rle, store, unrle, type SceneFile } from './store';
 import { storyConfig, storyLabels, type StoryConfig } from './data/stories';
@@ -16,12 +16,12 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const BASE = import.meta.env.BASE_URL;
 
 // palette silhouettes: a knight with sword and shield, a horned brute with an axe, a hooded wanderer with a staff
-const ICONS: Record<Allegiance, string> = {
+const ICONS: Partial<Record<Allegiance, string>> = {
   friendly: '<path d="M16 3.5a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4ZM11.5 11h9l1.2 8.5h-2.2V29h-2.6v-7h-1.8v7h-2.6v-9.5H10.3Zm12.2-5.6 1.3.6-3.4 10.5-1.3-.5ZM6 12.5h4.6v6.5L8.3 21 6 19Z"/>',
   enemy: '<path d="M10 3l3.2 4.2h5.6L22 3l.6 5.2-2.2 2.6a4.4 4.4 0 0 1-8.8 0L9.4 8.2ZM8.5 12.5l7.5 1.6 7.5-1.6 2 7.5-3.5 1.2V29h-3.3v-6h-5.4v6H10v-7.8L6.5 20Zm18-7.5 1.6.4-1.4 10.6h2.6l-1 3.4h-2.8Z"/>',
   other: '<path d="M14.5 3c3.2 0 5.3 2.6 5.3 5.6V11.5H9.2V8.6C9.2 5.6 11.3 3 14.5 3ZM9 12.6h11l3 16.4H6ZM25.6 3.6a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6ZM24.9 8.9h1.4V29h-1.4Z"/>',
 };
-const SIDE_NAME: Record<Allegiance, string> = { friendly: 'Friendly', enemy: 'Enemy', other: 'Other' };
+const SIDE_NAME: Record<Allegiance, string> = { friendly: 'Friendly', enemy: 'Enemy', other: 'Other', townsfolk: 'Townsfolk' };
 
 /** W A S D pan the camera, as the arrow keys do */
 const WASD: Record<string, string> = { w: 'arrowup', a: 'arrowleft', s: 'arrowdown', d: 'arrowright' };
@@ -189,8 +189,8 @@ export class App {
 
   private buildPalette() {
     const box = $('kinds');
-    const keys: Record<Allegiance, string> = { friendly: 'F', enemy: 'X', other: 'O' };
-    SIDES.forEach((k) => {
+    const keys: Partial<Record<Allegiance, string>> = { friendly: 'F', enemy: 'X', other: 'O' };
+    PLACEABLE.forEach((k) => {
       const b = document.createElement('button');
       b.className = `kind ${k}`;
       b.dataset.kind = k;
@@ -238,6 +238,18 @@ export class App {
     $('placeColorRow').hidden = k !== 'other';
     document.querySelectorAll('.kind').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.kind === k));
     this.setMode('place');
+  }
+
+  /** three villagers in a row, near the middle of the view */
+  private addTownsfolk() {
+    const spots = this.scene.freeRow(3);
+    if (!spots) { this.toast('No floor on this storey for townsfolk to stand on. Pick a lower storey'); return; }
+    const used = new Set(this.scene.tokenList().map((t) => t.name));
+    let n = 1;
+    this.scene.addTokens(spots.map((p) => {
+      while (used.has(`Townsfolk ${n}`)) n++;
+      return { ...p, id: crypto.randomUUID(), name: `Townsfolk ${n++}`, allegiance: 'townsfolk', size: 'medium' };
+    }));
   }
 
   private nextName(side: Allegiance) {
@@ -434,6 +446,8 @@ export class App {
     env.innerHTML = SURROUNDS.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
     env.value = this.scene.view.surround;
     env.onchange = () => { this.scene.setView({ surround: env.value as Surround }); store.saveView(this.scene.view); env.blur(); };
+
+    $('addTownsfolk').onclick = (e) => { this.addTownsfolk(); (e.currentTarget as HTMLElement).blur(); };
 
     // roster
     $('clearAll').onclick = () => {

@@ -668,6 +668,60 @@ export class MapScene {
     return t;
   }
 
+  /** put several figures on the board at once, selecting none of them */
+  addTokens(list: TokenData[]) {
+    list.forEach((d) => this.addTokenObj(d));
+    this.onTokensChanged?.();
+  }
+
+  /**
+   * Room for n figures side by side, facing the camera: the clear spot nearest the middle of
+   * the view on the focused storey (no walls, water, trees or other figures in the way), or
+   * failing that any spot on the board. Null if this storey has no floor to stand on.
+   */
+  freeRow(n: number): { x: number; z: number; rot: number; level: number }[] | null {
+    const g = this.grid;
+    if (!g) return null;
+    const level = this.focus, gap = this.square * Math.max(1, this.view.figureScale) * 1.25;
+    const dir = this.camera.position.clone().sub(this.controls.target).setY(0);
+    if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
+    dir.normalize();
+    const rx = dir.z, rz = -dir.x, rot = Math.atan2(dir.x, dir.z);
+    const half = ((n - 1) / 2) * gap, pad = this.square * 0.5;
+    const others = [...this.tokens.values()].filter((t) => (t.data.level ?? 0) === level);
+    const p = new THREE.Vector3();
+    const stands = (x: number, z: number) => Math.abs(x) <= g.w / 2 - pad && Math.abs(z) <= g.h / 2 - pad && (level === 0 || this.slabAt(p.set(x, 0, z)));
+    const clear = (x: number, z: number) => {
+      const r = this.square * 0.35;
+      for (const dx of [-r, 0, r]) for (const dz of [-r, 0, r]) {
+        const i = Math.floor(z + dz + g.h / 2) * g.w + Math.floor(x + dx + g.w / 2);
+        if (this.terrain) {
+          const s = this.terrain.shape;
+          if (!Number.isFinite(s.surf[i]) || Number.isFinite(s.liquid[i]) || s.crown[i] >= 0) return false;
+        } else if (this.walls[i]) return false;
+      }
+      return others.every((t) => Math.hypot(t.data.x - x, t.data.z - z) >= (gap + t.worldSize) / 2);
+    };
+    const row = (cx: number, cz: number, strict: boolean) => {
+      for (let i = 0; i < n; i++) { const o = i * gap - half; if (!stands(cx + rx * o, cz + rz * o)) return false; }
+      // the whole line between them too, so a row never straddles a wall
+      if (strict) for (let o = -half; o <= half + 0.01; o += this.square * 0.3) if (!clear(cx + rx * o, cz + rz * o)) return false;
+      return true;
+    };
+    const c = this.controls.target;
+    const x0 = Math.max(-g.w / 2, Math.min(g.w / 2, c.x)), z0 = Math.max(-g.h / 2, Math.min(g.h / 2, c.z));
+    const reach = Math.hypot(g.w, g.h), step = this.square * 0.5;
+    for (const strict of [true, false]) for (let r = 0; r <= reach; r += step) {
+      const m = Math.max(1, Math.ceil((2 * Math.PI * r) / step));
+      for (let k = 0; k < m; k++) {
+        const a = (k / m) * Math.PI * 2, cx = x0 + Math.cos(a) * r, cz = z0 + Math.sin(a) * r;
+        if (!row(cx, cz, strict)) continue;
+        return Array.from({ length: n }, (_, i) => { const o = i * gap - half; return { x: cx + rx * o, z: cz + rz * o, rot, level }; });
+      }
+    }
+    return null;
+  }
+
   updateToken(id: string, patch: Partial<TokenData>) {
     const t = this.tokens.get(id);
     if (!t) return;

@@ -17,6 +17,11 @@ describe('figure sides', () => {
     expect(normalizeToken(tok({ allegiance: 'other', color: '#123456' as never })).color).toBeUndefined();
   });
 
+  it('keeps townsfolk, in white', () => {
+    expect(auraOf(normalizeToken(tok({ allegiance: 'townsfolk' })))).toBe('#ffffff');
+    expect(figurePoints('townsfolk').count).toBeGreaterThan(6000);
+  });
+
   it('builds the hooded wanderer', () => {
     const f = figurePoints('other');
     expect(f.count).toBeGreaterThan(6000);

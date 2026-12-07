@@ -19,7 +19,7 @@ function mulberry32(a: number) {
   };
 }
 
-export type FigureModel = 'friendly' | 'enemy' | 'other';
+export type FigureModel = 'friendly' | 'enemy' | 'other' | 'townsfolk';
 
 export interface FigurePoints {
   position: Float32Array;
@@ -306,6 +306,43 @@ function otherParts(): { parts: Part[]; eyes: V[] } {
   return { parts, eyes };
 }
 
+/** townsfolk: a villager in a brimmed straw hat, belted tunic and apron, a basket on one arm */
+function townsfolkParts(): Part[] {
+  const pose: Pose = {
+    lean: 0.02, bulk: 0.95, shoulderW: 0.93, head: [0, 0.915, 0.01],
+    hip: [[-0.06, 0.49, 0], [0.06, 0.49, 0]],
+    knee: [[-0.066, 0.275, 0.012], [0.068, 0.275, 0.006]],
+    ankle: [[-0.074, 0.055, -0.004], [0.078, 0.055, -0.01]],
+    shoulder: [[-0.148, 0.785, -0.004], [0.148, 0.785, -0.004]],
+    elbow: [[-0.185, 0.63, -0.01], [0.195, 0.63, 0.0]],
+    wrist: [[-0.195, 0.475, 0.03], [0.19, 0.565, 0.115]],
+  };
+  const U = leaner(pose.lean, 0.5);
+  const parts: Part[] = [];
+  body(pose, parts, U);
+  const G = (d: SDF, shade: number) => parts.push({ d, shade, group: 'gear' });
+  const h = pose.head;
+  // straw hat: a wide brim and a rounded crown
+  G(disc(U(add(h, [0, 0.05, -0.006])), norm([0, 1, 0.08]), 0.135, 0.006), 0.85);
+  G(ellipsoid(U(add(h, [0, 0.075, -0.008])), [0.074, 0.055, 0.074]), 0.75);
+  // rolled collar, loose tunic skirted to the knee, and a belt
+  G(ellipsoid(U([0, 0.815, 0]), [0.085, 0.022, 0.07]), 0.6);
+  G(ellipsoid(U([0, 0.68, 0.004]), [0.13, 0.13, 0.092]), 0.45);
+  G(limb([0, 0.55, 0], [0, 0.34, 0], 0.108, 0.135), 0.45);
+  G(ellipsoid(U([0, 0.555, 0.004]), [0.122, 0.018, 0.092]), 0.7);
+  // apron down the front, bright against the tunic
+  G(obox([0, 0.42, 0.128], [1, 0, 0], norm([0, 1, -0.12]), [0.075, 0.125, 0.006]), 0.95);
+  // rolled sleeves
+  for (const s of [0, 1]) G(limb(U(pose.shoulder[s]), U(pose.elbow[s]), 0.05, 0.046), 0.5);
+  // a basket hung from the right forearm: bowl, rim and loop handle
+  const k: V = [0.21, 0.45, 0.12];
+  G(ellipsoid(k, [0.075, 0.045, 0.06]), 0.6);
+  G(disc(add(k, [0, 0.022, 0]), [0, 1, 0], 0.076, 0.006), 0.85);
+  const hoop = (a: number): V => [k[0] + Math.cos(a) * 0.066, k[1] + 0.02 + Math.sin(a) * 0.095, k[2]];
+  for (let i = 0; i < 6; i++) G(limb(hoop((i / 6) * Math.PI), hoop(((i + 1) / 6) * Math.PI), 0.007, 0.007), 0.7);
+  return parts;
+}
+
 // ───────────────────────── sampling ─────────────────────────
 
 function evaluate(parts: Part[], x: number, y: number, z: number): [number, number] {
@@ -327,11 +364,12 @@ const cache = new Map<FigureModel, FigurePoints>();
 export function figurePoints(model: FigureModel): FigurePoints {
   const hit = cache.get(model);
   if (hit) return hit;
-  const rng = mulberry32(model === 'friendly' ? 11 : model === 'enemy' ? 23 : 37);
+  const rng = mulberry32(model === 'friendly' ? 11 : model === 'enemy' ? 23 : model === 'other' ? 37 : 53);
   let parts: Part[], eyes: V[] = [];
   if (model === 'friendly') parts = friendlyParts();
   else if (model === 'enemy') ({ parts, eyes } = enemyParts());
-  else ({ parts, eyes } = otherParts());
+  else if (model === 'other') ({ parts, eyes } = otherParts());
+  else parts = townsfolkParts();
 
   const target = model === 'friendly' ? 6500 : model === 'enemy' ? 7500 : 7000;
   const band = 0.006, e = 0.0015;
