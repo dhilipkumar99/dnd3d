@@ -28,21 +28,36 @@ button, input, select { font: inherit; color: inherit; }
 .topbar > * { pointer-events: auto; }
 .brand {
   display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 10px; border-radius: var(--r);
-  background: var(--panel); border: 1px solid var(--line); cursor: pointer; backdrop-filter: blur(10px); min-width: 230px;
+  background: var(--panel); border: 1px solid var(--line); cursor: pointer; backdrop-filter: blur(10px);
 }
 .brand:hover { border-color: var(--gold); }
 .sigil { width: 26px; height: 26px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: linear-gradient(160deg, #f3cf83, #9b6a1e); box-shadow: 0 0 18px #d9a84e88; }
-.brand-text { display: flex; flex-direction: column; text-align: left; line-height: 1.1; }
-.brand-text b { font-family: 'Cinzel', serif; letter-spacing: 0.12em; font-size: 15px; color: var(--gold); }
-.brand-text em { font-style: normal; font-size: 13px; color: var(--text); }
-.caret { margin-left: auto; color: var(--muted); }
+.caret { color: var(--muted); }
+
+/* the app's name in a gilded frame, centred at the top */
+.nameplate {
+  position: absolute; left: 50%; top: -10px; transform: translateX(-50%); width: 290px; aspect-ratio: 3 / 1;
+  background: url('./assets/nameplate.webp') center / contain no-repeat; display: grid; place-items: center;
+  pointer-events: none !important; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.55)); isolation: isolate;
+}
+.nameplate::before {
+  /* a dark inlay inside the frame's opening, so the name reads over any scene */
+  content: ''; position: absolute; left: 11%; right: 11%; top: 24%; bottom: 26%; border-radius: 999px / 50%;
+  background: radial-gradient(ellipse at 50% 45%, rgba(26,20,30,0.92), rgba(8,8,12,0.96)); z-index: -1;
+}
+.nameplate span {
+  margin-top: -2%; font-family: 'Cinzel', 'Trajan Pro', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  font-size: 27px; font-weight: 700; letter-spacing: 0.08em; line-height: 1;
+  background: linear-gradient(180deg, #fff0b8 0%, #f0cd6e 30%, #c8962f 58%, #8f611c 78%, #e2b75a 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(40,24,4,0.9)) drop-shadow(0 0 6px rgba(240,190,90,0.25));
+}
 .modes, .cams { display: flex; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); padding: 4px; backdrop-filter: blur(10px); }
 .modes { margin-left: auto; }
 .modes button, .cams button {
-  background: none; border: 0; padding: 7px 12px; border-radius: 7px; cursor: pointer; color: var(--muted);
-  display: flex; align-items: center; gap: 6px; font-size: 13px;
+  background: none; border: 0; padding: 7px 9px; border-radius: 7px; cursor: pointer; color: var(--muted);
+  display: grid; place-items: center;
 }
-.modes button i { font-style: normal; font-size: 14px; }
 .modes button:hover, .cams button:hover { color: var(--text); background: rgba(255,255,255,0.05); }
 .modes button.on, .cams button.on { color: #1a1206; background: var(--gold); }
 
@@ -148,8 +163,11 @@ button.danger { color: #ff8a8a; }
   .cams { display: none; }
   .panel { top: auto; height: 42vh; left: 12px; width: auto; }
   .drawer { width: auto; right: 12px; }
-  .brand { min-width: 0; }
-  .modes button { padding: 7px 9px; }
+  .nameplate { width: 210px; top: -6px; }
+  .nameplate span { font-size: 20px; }
+}
+@media (max-width: 560px) {
+  .nameplate { display: none; }
 }
 
 /* ── stories ── */

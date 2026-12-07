@@ -1,4 +1,4 @@
-# DND3D
+# PanGaia
 
 **Live:** https://dhilipkumar99.github.io/dnd3d/
 
@@ -21,7 +21,8 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 
 | Action | How |
 | --- | --- |
-| Pick a map | Click the title (top left) or press **M**. The drawer lists **Buildings** (57 floor plans in 7 groups, such as Taverns & Trade or Dungeons & Lairs) and **Terrain** (59 outdoor battlefields in 10 groups, such as Forests, Coasts & Islands or Snow & Ice) as small tabs. Every tab starts closed. Click one to show its maps and again to close it, or search all maps by name. A dot marks the group of the map in view. You can also upload your own image (read as a building) |
+| Name | **PanGaia** sits in a gilded nameplate at the top centre |
+| Pick a map | Click the gold hexagon (top left) or press **M**. The drawer lists **Buildings** (57 floor plans in 7 groups, such as Taverns & Trade or Dungeons & Lairs) and **Terrain** (59 outdoor battlefields in 10 groups, such as Forests, Coasts & Islands or Snow & Ice) as small tabs. Every tab starts closed. Click one to show its maps and again to close it, or search all maps by name. A dot marks the group of the map in view. You can also upload your own image (read as a building) |
 | Orbit / pan / zoom | Left-drag / right-drag / scroll. Hold the **arrow keys** or **W A S D** to pan |
 | Place figures | Pick **Friendly** (**F**) or **Enemy** (**X**), choose a size, then click the board |
 | Move a figure | Drag it across the floor, or select it and drag the **X / Y / Z** gizmo arrows (red east–west, green up–down, blue north–south), as in brainiact's scalpel. The *Selected* panel has X/Y/Z sliders in feet. **Shift+arrows** move it a square; **Alt+↑/↓** raise or lower it (flying, on a ledge) |
@@ -35,7 +36,7 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Surroundings | *Surroundings* (View) picks what's around the board: **Default** (each map's own forest or landscape), a **Medieval city** of three-storey timber houses and church towers, a **Medieval town** of one- and two-storey cottages with gardens and fields, an open **Grassy field** or an open **Snowy field**. The choice applies to every map and is remembered |
 | Outdoor maps | Figures stand on the ground, banks, decks and bridges. Tree crowns open up over any figure beneath them. *Terrain height* (View) exaggerates or flattens the hills, and *Tree cover* thins the canopy |
 | Clean view | The **eye** button (top right) or **U** hides every panel, leaving only the scene and the figures' names; click it again to bring them back |
-| Cameras | **H** angled, **T** top-down, **E** eye level on the selected figure, Spin |
+| Modes and cameras | Icon buttons at the top right (hover for names): **Move** (**V**), **Place** (**P**) and **Walls** (**B**); then the cameras **Angled** (**H**), **Top-down** (**T**), **Eye level** on the selected figure (**E**) and **Spin** |
 | Share a scene | Export / Import writes or reads a `.dnd3d.json` file with the figures and wall edits |
 
 Figures, wall edits and view settings are saved per map in your browser.

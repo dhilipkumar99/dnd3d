@@ -75,8 +75,7 @@ export class App {
   private async openMap(m: MapInfo) {
     if (this.current) this.flushSaves();
     $('loading').classList.remove('off');
-    $('mapTitle').textContent = m.title;
-    document.title = `${m.title} · DND3D`;
+    document.title = `${m.title} · PanGaia`;
     this.current = m;
     try {
       const img = await loadImage(m.src ?? `${BASE}maps/${m.id}.jpg`);
@@ -624,7 +623,7 @@ export class App {
       await this.openMap(m);
       this.toast(`Loaded ${data.tokens.length} figures`);
     } catch {
-      this.toast('That file is not a DND3D scene');
+      this.toast('That file is not a PanGaia scene');
     }
   }
 
