@@ -95,9 +95,9 @@ button, input, select { font: inherit; color: inherit; }
 .panel section[hidden] { display: none; }
 .panel h3 { margin: 0 0 10px; font-family: 'Cinzel', serif; font-size: 12.5px; letter-spacing: 0.14em; color: var(--gold); font-weight: 600; text-transform: uppercase; }
 .panel h3 span { color: var(--muted); font-family: 'Inter', sans-serif; letter-spacing: 0; }
-.kinds { display: flex; gap: 6px; margin-bottom: 8px; }
+.kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
 .kind {
-  width: 64px; background: rgba(255,255,255,0.04); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 2px 5px; cursor: pointer;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 2px 5px; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--muted);
 }
 .kind svg { width: 28px; height: 28px; fill: var(--c); }
