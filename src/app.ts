@@ -240,18 +240,6 @@ export class App {
     this.setMode('place');
   }
 
-  /** three villagers in a row, near the middle of the view */
-  private addTownsfolk() {
-    const spots = this.scene.freeRow(3);
-    if (!spots) { this.toast('No floor on this storey for townsfolk to stand on. Pick a lower storey'); return; }
-    const used = new Set(this.scene.tokenList().map((t) => t.name));
-    let n = 1;
-    this.scene.addTokens(spots.map((p) => {
-      while (used.has(`Townsfolk ${n}`)) n++;
-      return { ...p, id: crypto.randomUUID(), name: `Townsfolk ${n++}`, allegiance: 'townsfolk', size: 'medium' };
-    }));
-  }
-
   private nextName(side: Allegiance) {
     const base = SIDE_LABEL[side];
     const used = new Set(this.scene.tokenList().map((t) => t.name));
@@ -447,7 +435,7 @@ export class App {
     env.value = this.scene.view.surround;
     env.onchange = () => { this.scene.setView({ surround: env.value as Surround }); store.saveView(this.scene.view); env.blur(); };
 
-    $('addTownsfolk').onclick = (e) => { this.addTownsfolk(); (e.currentTarget as HTMLElement).blur(); };
+    $('addTownsfolk').onclick = (e) => { this.pickKind('townsfolk'); (e.currentTarget as HTMLElement).blur(); };
 
     // roster
     $('clearAll').onclick = () => {
@@ -533,6 +521,7 @@ export class App {
     $('secWalls').hidden = m !== 'walls';
     if (m !== 'place') document.querySelectorAll('.kind').forEach((b) => b.classList.remove('on'));
     else document.querySelectorAll('.kind').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.kind === this.placeSide));
+    $('addTownsfolk').classList.toggle('on', m === 'place' && this.placeSide === 'townsfolk');
     $('placeHint').textContent = m === 'place'
       ? 'Click the map to place. Press Esc or V when done.'
       : 'Pick Friendly (F), Enemy (X) or Other (O), then click the map. Drag figures to move them.';

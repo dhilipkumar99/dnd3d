@@ -31,7 +31,7 @@ function borderColor(rgb: Uint8Array, w: number, h: number): [number, number, nu
   }
   return [r / n / 255 * 0.8, g / n / 255 * 0.8, b / n / 255 * 0.8];
 }
-import { auraOf, Token, type TokenData } from './tokens';
+import { auraOf, SIZE_SCALE, Token, type TokenData } from './tokens';
 
 export type Mode = 'select' | 'place' | 'walls';
 
@@ -104,6 +104,8 @@ export class MapScene {
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private cursor: THREE.Mesh;
   private cursorMat: THREE.ShaderMaterial;
+  /** the rest of a row of townsfolk, either side of the cursor */
+  private cursorSides: THREE.Mesh[] = [];
   private labelLayer: HTMLElement;
   /** x/y/z move gizmo on the selected figure, as in brainiact's scalpel */
   private gizmo: TransformControls;
@@ -242,6 +244,13 @@ export class MapScene {
     this.cursor.rotation.x = -Math.PI / 2;
     this.cursor.visible = false;
     this.cursor.renderOrder = 5;
+    this.cursorSides = [0, 1].map(() => {
+      const m = new THREE.Mesh(this.cursor.geometry, this.cursorMat);
+      m.visible = false;
+      m.renderOrder = 5;
+      this.cursor.add(m);
+      return m;
+    });
     this.scene.add(this.cursor);
 
     this.labelLayer = document.createElement('div');
@@ -668,60 +677,6 @@ export class MapScene {
     return t;
   }
 
-  /** put several figures on the board at once, selecting none of them */
-  addTokens(list: TokenData[]) {
-    list.forEach((d) => this.addTokenObj(d));
-    this.onTokensChanged?.();
-  }
-
-  /**
-   * Room for n figures side by side, facing the camera: the clear spot nearest the middle of
-   * the view on the focused storey (no walls, water, trees or other figures in the way), or
-   * failing that any spot on the board. Null if this storey has no floor to stand on.
-   */
-  freeRow(n: number): { x: number; z: number; rot: number; level: number }[] | null {
-    const g = this.grid;
-    if (!g) return null;
-    const level = this.focus, gap = this.square * Math.max(1, this.view.figureScale) * 1.25;
-    const dir = this.camera.position.clone().sub(this.controls.target).setY(0);
-    if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
-    dir.normalize();
-    const rx = dir.z, rz = -dir.x, rot = Math.atan2(dir.x, dir.z);
-    const half = ((n - 1) / 2) * gap, pad = this.square * 0.5;
-    const others = [...this.tokens.values()].filter((t) => (t.data.level ?? 0) === level);
-    const p = new THREE.Vector3();
-    const stands = (x: number, z: number) => Math.abs(x) <= g.w / 2 - pad && Math.abs(z) <= g.h / 2 - pad && (level === 0 || this.slabAt(p.set(x, 0, z)));
-    const clear = (x: number, z: number) => {
-      const r = this.square * 0.35;
-      for (const dx of [-r, 0, r]) for (const dz of [-r, 0, r]) {
-        const i = Math.floor(z + dz + g.h / 2) * g.w + Math.floor(x + dx + g.w / 2);
-        if (this.terrain) {
-          const s = this.terrain.shape;
-          if (!Number.isFinite(s.surf[i]) || Number.isFinite(s.liquid[i]) || s.crown[i] >= 0) return false;
-        } else if (this.walls[i]) return false;
-      }
-      return others.every((t) => Math.hypot(t.data.x - x, t.data.z - z) >= (gap + t.worldSize) / 2);
-    };
-    const row = (cx: number, cz: number, strict: boolean) => {
-      for (let i = 0; i < n; i++) { const o = i * gap - half; if (!stands(cx + rx * o, cz + rz * o)) return false; }
-      // the whole line between them too, so a row never straddles a wall
-      if (strict) for (let o = -half; o <= half + 0.01; o += this.square * 0.3) if (!clear(cx + rx * o, cz + rz * o)) return false;
-      return true;
-    };
-    const c = this.controls.target;
-    const x0 = Math.max(-g.w / 2, Math.min(g.w / 2, c.x)), z0 = Math.max(-g.h / 2, Math.min(g.h / 2, c.z));
-    const reach = Math.hypot(g.w, g.h), step = this.square * 0.5;
-    for (const strict of [true, false]) for (let r = 0; r <= reach; r += step) {
-      const m = Math.max(1, Math.ceil((2 * Math.PI * r) / step));
-      for (let k = 0; k < m; k++) {
-        const a = (k / m) * Math.PI * 2, cx = x0 + Math.cos(a) * r, cz = z0 + Math.sin(a) * r;
-        if (!row(cx, cz, strict)) continue;
-        return Array.from({ length: n }, (_, i) => { const o = i * gap - half; return { x: cx + rx * o, z: cz + rz * o, rot, level }; });
-      }
-    }
-    return null;
-  }
-
   updateToken(id: string, patch: Partial<TokenData>) {
     const t = this.tokens.get(id);
     if (!t) return;
@@ -1038,21 +993,40 @@ export class MapScene {
       const level = this.focus;
       const p = this.terrain ? (this.setNdc(e), this.terrainHit()) : this.groundPoint(e, level * this.storyHeight);
       if (p && this.onBoard(p)) {
-        if (level > 0 && !this.slabAt(p)) { this.onNoFloor?.(); return; }
-        const d: TokenData = {
-          id: uid(), name: this.placeTemplate.name ?? 'Figure',
-          allegiance: this.placeTemplate.allegiance, size: this.placeTemplate.size,
-          ...(this.placeTemplate.allegiance === 'other' ? { color: this.placeTemplate.color ?? 'green' } : {}),
-          x: p.x, z: p.z, rot: Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z), level,
-        };
-        this.onPlace?.(d);
+        const row = this.placeTemplate.allegiance === 'townsfolk';
+        const spots = row ? this.rowAt(p) : [p];
+        if (level > 0 && !spots.every((q) => this.slabAt(q))) { this.onNoFloor?.(); return; }
+        const rot = Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z);
+        for (const q of spots) {
+          const d: TokenData = {
+            id: uid(), name: this.placeTemplate.name ?? 'Figure',
+            allegiance: this.placeTemplate.allegiance, size: this.placeTemplate.size,
+            ...(this.placeTemplate.allegiance === 'other' ? { color: this.placeTemplate.color ?? 'green' } : {}),
+            x: q.x, z: q.z, rot, level,
+          };
+          this.onPlace?.(d);
+        }
+        // a row is nobody in particular: leave none of the three selected
+        if (row) this.select(null);
       }
     } else if (this.mode === 'select') {
       this.select(null);
     }
   }
 
+  /** three spots side by side across the view, middle one at p, slid in to stay on the board */
+  private rowAt(p: THREE.Vector3) {
+    const g = this.grid!;
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize();
+    const gap = this.square * this.view.figureScale * SIZE_SCALE[this.placeTemplate.size] * 1.25;
+    const ex = Math.abs(right.x) * gap, ez = Math.abs(right.z) * gap;
+    const fit = (v: number, half: number, e: number) => (e >= half ? 0 : Math.max(e - half, Math.min(half - e, v)));
+    const c = new THREE.Vector3(fit(p.x, g.w / 2, ex), p.y, fit(p.z, g.h / 2, ez));
+    return [-1, 0, 1].map((k) => c.clone().addScaledVector(right, k * gap));
+  }
+
   private updateCursor(e: PointerEvent) {
+    for (const m of this.cursorSides) m.visible = false;
     if (this.mode === 'select' || !this.grid) { this.cursor.visible = false; return; }
     let y = this.mode === 'walls' ? this.paintY() : this.focus * this.storyHeight;
     const p = this.terrain ? (this.setNdc(e), this.terrainHit()) : this.groundPoint(e, y);
@@ -1065,9 +1039,19 @@ export class MapScene {
       this.cursor.scale.set(r * 1.6, r * 1.6, 1);
       this.cursorMat.uniforms.uColor.value.set(this.brush.erase || e.shiftKey ? '#ff9b4a' : '#9fe8ff');
     } else {
-      const s = this.square * this.view.figureScale * ({ tiny: 0.5, small: 0.8, medium: 1, large: 2, huge: 3 })[this.placeTemplate.size] * 1.5;
+      const s = this.square * this.view.figureScale * SIZE_SCALE[this.placeTemplate.size] * 1.5;
       this.cursor.scale.set(s, s, 1);
       this.cursorMat.uniforms.uColor.value.set(auraOf(this.placeTemplate));
+      if (this.placeTemplate.allegiance === 'townsfolk') {
+        const [a, c, b] = this.rowAt(p);
+        const cy = this.terrain ? this.standY(c.x, c.z) : y;
+        this.cursor.position.set(c.x, cy + 0.3, c.z);
+        // the cursor lies flat: its own x, y and z run along the world's x, -z and y
+        [a, b].forEach((q, i) => {
+          this.cursorSides[i].position.set((q.x - c.x) / s, -(q.z - c.z) / s, this.terrain ? this.standY(q.x, q.z) - cy : 0);
+          this.cursorSides[i].visible = true;
+        });
+      }
     }
   }
 
