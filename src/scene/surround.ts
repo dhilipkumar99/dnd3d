@@ -4,7 +4,7 @@
 // middle (x in [-w/2, w/2], z in [-h/2, h/2], units are grid cells). Every building and
 // tree carries an anchor, so the forest shader cuts it away when it would hide the board.
 
-import { fbm, finish, mulberry32, NEVER, Out, pushBroadleaf, pushConifer, type ForestPoints } from './forest';
+import { beadSpacing, fbm, finish, mulberry32, NEVER, Out, pushBroadleaf, pushConifer, type ForestPoints } from './forest';
 
 export type Surround = 'default' | 'city' | 'town' | 'grass' | 'snow';
 
@@ -68,12 +68,7 @@ const STONE: RGB = [0.46, 0.43, 0.39];
 const GLASS: RGB = [0.05, 0.055, 0.07];
 const LAMP: RGB = [1.0, 0.7, 0.32];
 
-/**
- * Bead spacing for buildings: fine next to the board, coarser with distance where fog
- * hides the detail anyway.
- */
-const BEAD = 0.11;
-const beadSpacing = (sq: number, far: number) => sq * BEAD * Math.pow(far, 1.35);
+// bead size is shared with the trees: see beadSpacing in forest.ts
 
 /** colour of a point on a house wall; u runs along the wall, y is height above the house's ground */
 function wallColor(h: House, side: number, s: number, u: number, L: number, y: number, door: boolean, sq: number): { c: RGB; glow: boolean } {

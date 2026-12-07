@@ -467,6 +467,43 @@ export function shapeTerrain(mats: Uint8Array, w: number, h: number, spec: Terra
   return { w, h, sq, mats, base, ground, surf, liquid, deck, stand, crown, crowns, inner, brushH: H('brush') * sq, minY, maxY };
 }
 
+/** a binary min-heap of (priority, index) pairs */
+class MinHeap {
+  private p: number[] = [];
+  private v: number[] = [];
+  get size() { return this.p.length; }
+  push(pr: number, val: number) {
+    const p = this.p, v = this.v;
+    let i = p.length;
+    p.push(pr); v.push(val);
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (p[up] <= pr) break;
+      p[i] = p[up]; v[i] = v[up]; i = up;
+    }
+    p[i] = pr; v[i] = val;
+  }
+  pop(): [number, number] {
+    const p = this.p, v = this.v;
+    const top: [number, number] = [p[0], v[0]];
+    const lp = p.pop()!, lv = v.pop()!;
+    const n = p.length;
+    if (n) {
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1, r = l + 1;
+        let m = i, mp = lp;
+        if (l < n && p[l] < mp) { m = l; mp = p[l]; }
+        if (r < n && p[r] < mp) { m = r; mp = p[r]; }
+        if (m === i) break;
+        p[i] = p[m]; v[i] = v[m]; i = m;
+      }
+      p[i] = lp; v[i] = lv;
+    }
+    return top;
+  }
+}
+
 function blobMaxima(mats: Uint8Array, inner: Float32Array, w: number, h: number) {
   const out = new Float32Array(mats.length);
   const lab = new Int32Array(mats.length).fill(-1);
@@ -561,45 +598,57 @@ function segmentCrowns(mats: Uint8Array, inner: Float32Array, ground: Float32Arr
     if (!bucket.has(k)) bucket.set(k, []);
     bucket.get(k)!.push(i);
   }
-  // every canopy blob gets at least one seed (its deepest cell); each tree cell then joins the
-  // seed of its own blob that is nearest relative to the seed's size
-  const comp = new Int32Array(n).fill(-1);
-  const compSeeds: number[][] = [];
-  const deepest: number[] = [];
-  const st: number[] = [];
-  for (let s0 = 0; s0 < n; s0++) {
-    if (!isTree(mats[s0]) || comp[s0] >= 0) continue;
-    const id = compSeeds.length;
-    let deep = s0;
-    comp[s0] = id; st.push(s0);
-    while (st.length) {
-      const i = st.pop()!;
-      if (inner[i] > inner[deep]) deep = i;
+  // Grow every crown through the canopy from its seed (Dijkstra over the tree cells, so a crown
+  // never jumps a gap), bigger seeds getting a head start so they claim more. Any cell left
+  // further from its seed than a natural crown radius gets a seed of its own, and the crowns
+  // grow again, until every tree is a believable size. Without this a sprawling hedge or the
+  // forest along the map's edge became one giant crown on one trunk, hanging in the air.
+  const cap = sq * 3;
+  const head = (s: number) => Math.min(inner[s], cap) * 0.8;
+  const maxR = (s: number) => Math.max(sq * 1.1, Math.min(sq * 3.2, Math.min(inner[s], cap) * 1.3 + sq * 0.6));
+  const dist = new Float32Array(n);
+  const owner = new Int32Array(n);
+  const grow = () => {
+    const cost = new Float32Array(n).fill(Infinity);
+    owner.fill(-1);
+    const heap = new MinHeap();
+    seeds.forEach((s, k) => { cost[s] = -head(s); dist[s] = 0; owner[s] = k; heap.push(cost[s], s); });
+    while (heap.size) {
+      const [c, i] = heap.pop();
+      if (c > cost[i]) continue;
       const x = i % w, y = (i / w) | 0;
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
-        if (j >= 0 && comp[j] < 0 && isTree(mats[j])) { comp[j] = id; st.push(j); }
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const j = ny * w + nx;
+        if (!isTree(mats[j])) continue;
+        const step = dx && dy ? Math.SQRT2 : 1;
+        if (c + step < cost[j]) { cost[j] = c + step; dist[j] = dist[i] + step; owner[j] = owner[i]; heap.push(cost[j], j); }
       }
     }
-    compSeeds.push([]);
-    deepest.push(deep);
-  }
-  seeds.forEach((s, k) => compSeeds[comp[s]].push(k));
-  compSeeds.forEach((list, id) => {
-    if (list.length) return;
-    list.push(seeds.length);
-    seeds.push(deepest[id]);
-  });
-  for (let i = 0; i < n; i++) {
-    if (comp[i] < 0) continue;
-    const x = i % w, y = (i / w) | 0;
-    let best = -1, bd = Infinity;
-    for (const k of compSeeds[comp[i]]) {
-      const s = seeds[k];
-      const d = Math.hypot((s % w) - x, ((s / w) | 0) - y) / Math.max(1.5, inner[s]);
-      if (d < bd) { bd = d; best = k; }
+  };
+  for (let round = 0; round < 40; round++) {
+    grow();
+    // cells with no seed at all (a blob too thin for one) and cells too far from theirs
+    const bad: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      if (!isTree(mats[i])) continue;
+      if (owner[i] < 0) bad.push([Infinity, i]);
+      else { const ex = dist[i] - maxR(seeds[owner[i]]); if (ex > 0) bad.push([ex, i]); }
     }
-    crown[i] = best;
+    if (!bad.length) break;
+    bad.sort((a, b) => b[0] - a[0]);
+    // seed the worst of them, spaced apart, then grow again
+    const added: number[] = [];
+    for (const [, i] of bad) {
+      const x = i % w, y = (i / w) | 0;
+      if (added.some((s) => Math.hypot((s % w) - x, ((s / w) | 0) - y) < sq * 1.6)) continue;
+      added.push(i);
+      seeds.push(i);
+    }
   }
+  for (let i = 0; i < n; i++) crown[i] = isTree(mats[i]) ? owner[i] : -1;
 
   const scale = spec.h?.tree ?? 1;
   const reach = new Float32Array(seeds.length);
@@ -608,12 +657,12 @@ function segmentCrowns(mats: Uint8Array, inner: Float32Array, ground: Float32Arr
     const k = crown[i];
     if (k < 0) continue;
     const s = seeds[k];
-    reach[k] = Math.max(reach[k], Math.hypot((i % w) - (s % w), ((i / w) | 0) - ((s / w) | 0)) + 0.7);
+    reach[k] = Math.max(reach[k], Math.min(dist[i], Math.hypot((i % w) - (s % w), ((i / w) | 0) - ((s / w) | 0))) + 0.7);
     count[k]++;
     if (mats[i] === M.snag) snagCount[k]++;
   }
   seeds.forEach((s, k) => {
-    const r = Math.max(reach[k], inner[s], 1);
+    const r = Math.max(reach[k], Math.min(inner[s], cap), 1);
     const snag = snagCount[k] * 2 > count[k];
     const g = ground[s];
     const trunk = sq * scale * (snag ? 0.7 : 1.15 + 0.7 * rng()) + r * 0.35;
@@ -673,6 +722,18 @@ class Buf {
     this.rand.push(rng());
     this.kind.push(kind);
   }
+  /** keep only the beads whose flag is set */
+  keep(flag: Uint8Array) {
+    let k = 0;
+    for (let i = 0; i < this.rand.length; i++) {
+      if (!flag[i]) continue;
+      for (let c = 0; c < 3; c++) { this.pos[k * 3 + c] = this.pos[i * 3 + c]; this.start[k * 3 + c] = this.start[i * 3 + c]; this.col[k * 3 + c] = this.col[i * 3 + c]; }
+      this.rand[k] = this.rand[i]; this.kind[k] = this.kind[i];
+      k++;
+    }
+    this.pos.length = this.start.length = this.col.length = k * 3;
+    this.rand.length = this.kind.length = k;
+  }
   done(): PointBuffers {
     return {
       position: new Float32Array(this.pos), start: new Float32Array(this.start), color: new Float32Array(this.col),
@@ -695,6 +756,7 @@ export interface TerrainInput {
 export function buildTerrain(inp: TerrainInput): TerrainBuffers {
   const { shape: t, color, sub, biome } = inp;
   const style = inp.crown ?? 'round';
+  crownStyle = style;
   const { w, h, sq, mats, surf, liquid, deck, ground, inner, crown, crowns } = t;
   const rng = mulberry((inp.seed ?? 7) + 3);
   const span = Math.max(w, h);
@@ -711,6 +773,7 @@ export function buildTerrain(inp: TerrainInput): TerrainBuffers {
 
   // colour of the ground hidden under tree crowns: carried in from the nearest open ground, in shade
   const shadeCol = underColour(t, color, sub);
+  const posts = extraPosts(t);
 
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
@@ -816,10 +879,10 @@ export function buildTerrain(inp: TerrainInput): TerrainBuffers {
       }
     }
 
-    // ── posts under decks ──
-    if (m === M.deck && Number.isFinite(s) && x % 5 === 0 && y % 5 === 0) {
+    // ── posts under decks: on a grid, plus one for any deck the grid misses ──
+    if (m === M.deck && Number.isFinite(s) && (posts[i] || (x % 4 === 0 && y % 4 === 0))) {
       const [r, g, b] = cellCol(i);
-      for (let yy = s; yy < deck[i]; yy += 0.6) solid.push(x + 0.5 - ox, yy, y + 0.5 - oz, r * 0.5, g * 0.45, b * 0.4);
+      for (let yy = s; yy < deck[i]; yy += 0.4) solid.push(x + 0.5 - ox, yy, y + 0.5 - oz, r * 0.5, g * 0.45, b * 0.4);
     }
 
     // ── waterfalls: liquid stepping down to a lower liquid ──
@@ -859,6 +922,9 @@ export function buildTerrain(inp: TerrainInput): TerrainBuffers {
   crowns.forEach((c, k) => {
     crownBuf[k * 4] = c.cx - ox; crownBuf[k * 4 + 1] = c.base; crownBuf[k * 4 + 2] = c.cy - oz; crownBuf[k * 4 + 3] = c.r;
   });
+  // how far each tree cell lies inside its own crown's patch, so crowns that share a canopy
+  // round off where they meet (a lumpy canopy of separate trees, not one flat-topped block)
+  const inPatch = patchDepth(crown, w, h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
     const k = crown[i];
@@ -867,7 +933,7 @@ export function buildTerrain(inp: TerrainInput): TerrainBuffers {
     for (let sy = 0; sy < sub; sy++) for (let sx = 0; sx < sub; sx++) {
       const gx = x + (sx + 0.5) * step, gy = y + (sy + 0.5) * step;
       const d = Math.hypot(gx - c.cx, gy - c.cy);
-      const u = Math.min(1, d / (c.r + 0.6));
+      const u = Math.max(Math.min(1, d / (c.r + 0.6)), 1 - Math.min(1, (inPatch[i] + 0.5) / Math.max(1.5, 0.5 * (c.r + 0.6))));
       const [r, g, b] = col(x, y, sx, sy);
       const px = gx - ox + (rng() - 0.5) * jit, pz = gy - oz + (rng() - 0.5) * jit;
       if (c.snag) {
@@ -875,37 +941,30 @@ export function buildTerrain(inp: TerrainInput): TerrainBuffers {
         const lum = r * 0.3 + g * 0.59 + b * 0.11;
         if (lum > 0.55 && rng() < 0.7) continue;
         const yTop = c.base + c.half * (0.3 + 0.9 * u);
-        const nb = 3;
+        // a continuous branch from the trunk out to the tip, never a loose bead in the air
+        const len = Math.hypot(px - (c.cx - ox), yTop - c.base, pz - (c.cy - oz));
+        const nb = Math.max(3, Math.ceil(len / 0.7));
         for (let l = 0; l < nb; l++) {
           const f = (l + 1) / nb;
           solid.push(c.cx - ox + (px - (c.cx - ox)) * f, c.base - c.half * 0.2 + (yTop - c.base + c.half * 0.2) * f, c.cy - oz + (pz - (c.cy - oz)) * f, r * (0.6 + 0.4 * f), g * (0.6 + 0.4 * f), b * (0.6 + 0.4 * f));
         }
         continue;
       }
-      const tt = Math.sqrt(Math.max(0, 1 - u * u));
       const lump = 0.88 + 0.24 * vnoise(gx / (sq * 0.45) + k, gy / (sq * 0.45));
-      let top: number, bot: number;
-      if (style === 'cone') {
-        // pines: tiered cones from just above the ground to a point
-        const H = c.half * 3.2, tier = 0.82 + 0.18 * ((u * 4.5 + k * 0.37) % 1);
-        top = c.base - c.half * 0.4 + H * Math.pow(1 - u, 1.15) * tier;
-        bot = c.base - c.half * 0.4 + H * 0.04;
-      } else if (style === 'cap') {
-        // giant mushrooms: a thin domed cap on a tall stalk
-        top = c.mid + c.half * 0.8 + c.half * 0.45 * tt * lump;
-        bot = top - c.half * (0.12 + 0.3 * tt);
-      } else if (style === 'palm') {
-        // palms: fronds fanning out flat and drooping at the tips
-        top = c.mid + c.half * (0.35 * (1 - u * u) - 0.75 * u * u) * lump;
-        bot = top - c.half * 0.18;
-      } else {
-        top = c.mid + c.half * tt * lump;
-        bot = c.mid - c.half * 0.55 * tt;
-      }
+      const [top, bot] = crownAt(c, u, k, lump);
       can.push(px, top, pz, r, g, b, k);
+      // where the crown's surface is steep (a pine's flanks, a dome's rim) one bead per sample
+      // leaves gaps up the slope: fill down to where the next sample out begins
+      const next = crownAt(c, Math.min(1, u + step / (c.r + 0.6)), k, lump)[0];
+      const fall = top - Math.max(next, bot);
+      for (let f = 0.8; f < fall; f += 0.8) can.push(px + (rng() - 0.5) * step, top - f, pz + (rng() - 0.5) * step, r * 0.85, g * 0.85, b * 0.85, k);
       // underside and a thin shell between, so a crown reads as a volume from the side
       if ((sx + sy) % 2 === 0) can.push(px, bot, pz, r * 0.42, g * 0.42, b * 0.42, k);
-      const shell = u > 0.72 ? 3 : u > 0.45 ? 1 : 0;
+      // the crown's sides: a full curtain at its rim, and wherever a neighbouring crown or open
+      // ground clips it, so the top never hangs as a lid over nothing
+      const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1 || crown[i - 1] !== k || crown[i + 1] !== k || crown[i - w] !== k || crown[i + w] !== k;
+      const curtain = (edge || u > 0.72) && sx === 0 && sy === 0;
+      const shell = curtain ? Math.max(3, Math.ceil((top - bot) / 0.9)) : u > 0.72 ? 1 : u > 0.45 ? 1 : 0;
       for (let l = 0; l < shell; l++) {
         const f = (l + 0.5 + (rng() - 0.5) * 0.5) / shell;
         const sh = 0.5 + 0.4 * f;
@@ -929,8 +988,152 @@ export function buildTerrain(inp: TerrainInput): TerrainBuffers {
     }
   }
 
+  dropFloating(t, [solid, can], sky);
   return { solid: solid.done(), liquid: liq.done(), canopy: can.done(), crowns: crownBuf, glow: new Float32Array(glow), glowColor: new Float32Array(glowColor) };
 }
+
+/**
+ * Decks the 4-cell post grid misses (small docks, narrow bridges) get posts of their own:
+ * one at the middle of the deck, and one at each end of a long thin span.
+ */
+function extraPosts(t: TerrainShape) {
+  const { w, h, mats, surf } = t;
+  const out = new Uint8Array(w * h);
+  const seen = new Uint8Array(w * h);
+  for (let s0 = 0; s0 < w * h; s0++) {
+    if (mats[s0] !== M.deck || seen[s0]) continue;
+    const comp: number[] = [];
+    const st = [s0]; seen[s0] = 1;
+    while (st.length) {
+      const i = st.pop()!; comp.push(i);
+      const x = i % w, y = (i / w) | 0;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j >= 0 && !seen[j] && mats[j] === M.deck) { seen[j] = 1; st.push(j); }
+      }
+    }
+    const held = comp.filter((i) => Number.isFinite(surf[i]));
+    if (!held.length) continue; // over open sky: nothing to stand on
+    if (held.some((i) => (i % w) % 4 === 0 && (((i / w) | 0) % 4) === 0)) continue;
+    let cx = 0, cy = 0;
+    for (const i of held) { cx += i % w; cy += (i / w) | 0; }
+    cx /= held.length; cy /= held.length;
+    const near = (tx: number, ty: number) => held.reduce((b, i) => (Math.hypot((i % w) - tx, ((i / w) | 0) - ty) < Math.hypot((b % w) - tx, ((b / w) | 0) - ty) ? i : b), held[0]);
+    out[near(cx, cy)] = 1;
+    // the two cells furthest apart, for a long span
+    const a = held.reduce((b, i) => (Math.hypot((i % w) - cx, ((i / w) | 0) - cy) > Math.hypot((b % w) - cx, ((b / w) | 0) - cy) ? i : b), held[0]);
+    const z = held.reduce((b, i) => (Math.hypot((i % w) - (a % w), ((i / w) | 0) - ((a / w) | 0)) > Math.hypot((b % w) - (a % w), ((b / w) | 0) - ((a / w) | 0)) ? i : b), held[0]);
+    if (Math.hypot((a % w) - (z % w), ((a / w) | 0) - ((z / w) | 0)) > 6) { out[a] = 1; out[z] = 1; }
+  }
+  return out;
+}
+
+/**
+ * The last word on floating: voxelize every solid and canopy bead (a cell across, a cell tall,
+ * about a bead's drawn size), flood-fill from the lowest voxel of each column (the ground, a
+ * river bed, a chasm floor; over open sky an island's own underside) through voxels that
+ * touch, and drop any bead the fill never reaches: it would hang in the air with nothing
+ * under it. Returns how many were dropped.
+ */
+export function dropFloating(t: TerrainShape, bufs: Buf[], sky: boolean) {
+  const { w, h } = t;
+  const ox = w / 2, oz = h / 2;
+  let lo = Infinity, hi = -Infinity;
+  for (const b of bufs) for (let i = 1; i < b.pos.length; i += 3) { const y = b.pos[i]; if (y < lo) lo = y; if (y > hi) hi = y; }
+  if (!Number.isFinite(lo)) return 0;
+  const ny = Math.floor(hi - lo) + 2;
+  const vox = (b: Buf, i: number) => {
+    const vx = Math.floor(b.pos[i * 3] + ox), vz = Math.floor(b.pos[i * 3 + 2] + oz);
+    if (vx < 0 || vz < 0 || vx >= w || vz >= h) return -1;
+    return (vz * w + vx) * ny + Math.floor(b.pos[i * 3 + 1] - lo);
+  };
+  // 1 = occupied, 2 = reached
+  const grid = new Uint8Array(w * h * ny);
+  let occupied = 0;
+  for (const b of bufs) for (let i = 0; i < b.rand.length; i++) { const v = vox(b, i); if (v >= 0 && !grid[v]) { grid[v] = 1; occupied++; } }
+  const q = new Int32Array(occupied);
+  let qh = 0, qt = 0;
+  for (let c = 0; c < w * h; c++) {
+    if (sky && t.mats[c] === M.void) continue;
+    for (let y = 0; y < ny; y++) if (grid[c * ny + y]) { grid[c * ny + y] = 2; q[qt++] = c * ny + y; break; }
+  }
+  while (qh < qt) {
+    const v = q[qh++];
+    const y = v % ny, c = (v - y) / ny, x = c % w, z = (c / w) | 0;
+    for (let dz = -1; dz <= 1; dz++) {
+      const zz = z + dz;
+      if (zz < 0 || zz >= h) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx;
+        if (xx < 0 || xx >= w) continue;
+        const base = (zz * w + xx) * ny;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= ny) continue;
+          const u = base + yy;
+          if (grid[u] === 1) { grid[u] = 2; q[qt++] = u; }
+        }
+      }
+    }
+  }
+  let dropped = 0;
+  for (const b of bufs) {
+    const flag = new Uint8Array(b.rand.length);
+    for (let i = 0; i < flag.length; i++) { const v = vox(b, i); flag[i] = v < 0 || grid[v] === 2 ? 1 : 0; if (!flag[i]) dropped++; }
+    b.keep(flag);
+  }
+  return dropped;
+}
+
+/** chamfer distance from each crown cell to the edge of its crown's patch (0 on the edge) */
+function patchDepth(crown: Int32Array, w: number, h: number) {
+  const n = w * h;
+  const d = new Float32Array(n).fill(Infinity);
+  const heap = new MinHeap();
+  for (let i = 0; i < n; i++) {
+    const k = crown[i];
+    if (k < 0) continue;
+    const x = i % w, y = (i / w) | 0;
+    if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || crown[i - 1] !== k || crown[i + 1] !== k || crown[i - w] !== k || crown[i + w] !== k) { d[i] = 0; heap.push(0, i); }
+  }
+  while (heap.size) {
+    const [c, i] = heap.pop();
+    if (c > d[i]) continue;
+    const x = i % w, y = (i / w) | 0, k = crown[i];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const j = ny * w + nx;
+      if (crown[j] !== k) continue;
+      const nc = c + (dx && dy ? Math.SQRT2 : 1);
+      if (nc < d[j]) { d[j] = nc; heap.push(nc, j); }
+    }
+  }
+  return d;
+}
+
+/** top and underside of a crown at relative distance u (0 centre, 1 rim) from its middle */
+function crownAt(c: Crown, u: number, k: number, lump: number): [number, number] {
+  const tt = Math.sqrt(Math.max(0, 1 - u * u));
+  const style = crownStyle;
+  if (style === 'cone') {
+    // pines: tiered cones from just above the ground to a point
+    const H = c.half * 3.2, tier = 0.82 + 0.18 * ((u * 4.5 + k * 0.37) % 1);
+    return [c.base - c.half * 0.4 + H * Math.pow(1 - u, 1.15) * tier, c.base - c.half * 0.4 + H * 0.04];
+  }
+  if (style === 'cap') {
+    // giant mushrooms: a thin domed cap on a tall stalk
+    const top = c.mid + c.half * 0.8 + c.half * 0.45 * tt * lump;
+    return [top, top - c.half * (0.12 + 0.3 * tt)];
+  }
+  if (style === 'palm') {
+    // palms: fronds fanning out flat and drooping at the tips
+    const top = c.mid + c.half * (0.35 * (1 - u * u) - 0.75 * u * u) * lump;
+    return [top, top - c.half * 0.18];
+  }
+  return [c.mid + c.half * tt * lump, c.mid - c.half * 0.55 * tt];
+}
+let crownStyle: NonNullable<TerrainSpec['crown']> = 'round';
 
 function islandDepth(d: number, sq: number, x: number, y: number) {
   return sq * (0.6 + 2.2 * Math.sqrt(Math.min(1, d / (sq * 3)))) * (0.8 + 0.4 * hash2(x * 0.37, y * 0.37));

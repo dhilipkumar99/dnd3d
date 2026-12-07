@@ -84,10 +84,19 @@ export const LOOKS: Record<string, ForestLook> = {
 
 const SUN = [-0.45, 0.75, 0.48];
 
+/**
+ * Bead size for trees and buildings in the surroundings: fine next to the board, coarser
+ * with distance where the fog hides the detail. Trees and the city's houses share it.
+ */
+export const beadSpacing = (sq: number, far: number) => sq * 0.11 * Math.pow(far, 1.35);
+export const beadSize = (sq: number, far: number) => beadSpacing(sq, far) * 1.15;
+/** how many more beads a tree needs at the fine size to stay as solid as it was at the old one */
+const fill = (sq: number, far: number, ps: number) => Math.pow((sq * 0.33 * Math.min(1.8, far)) / ps, 2) * 0.55;
+
 /** a conifer of tiered cones on a short trunk; far > 1 makes it coarser */
 export function pushConifer(out: Out, rng: () => number, x: number, gy: number, z: number, sq: number, far: number, lf: number[], snow = false) {
-  const ps = sq * 0.33 * Math.min(1.8, far);
-  const thin = 1 / Math.min(2.2, far * far);
+  const ps = beadSize(sq, far);
+  const thin = fill(sq, far, ps) / Math.min(2.2, far * far);
   const H = sq * (8 + rng() * 7);
   const Rb = H * (0.22 + rng() * 0.06);
   const c0 = H * (0.12 + rng() * 0.06);
@@ -117,8 +126,8 @@ export function pushConifer(out: Out, rng: () => number, x: number, gy: number, 
 
 /** a broadleaf tree: a few clustered crown blobs on a trunk */
 export function pushBroadleaf(out: Out, rng: () => number, x: number, gy: number, z: number, sq: number, far: number, lf: number[]) {
-  const ps = sq * 0.33 * Math.min(1.8, far);
-  const thin = 1 / Math.min(2.2, far * far);
+  const ps = beadSize(sq, far);
+  const thin = fill(sq, far, ps) / Math.min(2.2, far * far);
   const H = sq * (6 + rng() * 5);
   const crownY = H * 0.68;
   const anchor: [number, number, number] = [x, gy + crownY, z];

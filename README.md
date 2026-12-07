@@ -75,6 +75,7 @@ trees (clustered crowns), and undergrowth. It sits under a twilight sky dome and
 into mist with distance. Any tree whose canopy would hide the board from the camera is
 cut away with a dithered fade (`forestVert` follows the ray from the camera through each
 canopy to the ground). So the forest frames the map from any angle without covering it.
+Trees are drawn in the same fine beads as the town and city houses (`beadSize`).
 
 ### Figures
 
@@ -143,12 +144,18 @@ read as landscapes by `src/map/terrain.ts`, in three steps:
    edges, over a gentle fbm roll.
    - Water, ice and lava get a surface and a bed that deepens away from the shore.
    - Rocks rise as domes. Ruins and tents rise as blocks.
-   - Decks and bridges sit just above their highest bank, on posts.
-   - Each tree blob is split into crowns by greedy inscribed circles.
+   - Decks and bridges sit just above their highest bank, on posts (a 4-cell grid, plus
+     posts of its own for any dock or span the grid misses).
+   - Each tree blob is split into crowns by geodesic growth from its inscribed circles; any
+     cell too far from its seed starts a new crown, so no crown grows huge and lifts off.
 3. **Particles.** Ground beads are coloured from the art. Cliff faces with strata fill every
    drop. Brush rises in strands.
    - Crowns are round, cone (pines), cap (giant mushrooms) or palm, with trunks.
+   - Crowns round off where neighbours meet, and keep closed sides wherever they are
+     clipped, so no canopy top hangs as a lid. Snag branches run from the trunk to the tip.
    - Ground hidden under a crown takes the colour of the nearest open ground.
+   - Last, `dropFloating` voxelizes every bead, flood-fills from the ground, and drops any
+     bead the fill can't reach. Only sky islands float, by design.
    - Liquids have their own shader: rippling water, still ice, glowing lava with sparks,
      falling water where one surface steps down to another, and cloud banks under sky islands.
 
@@ -164,6 +171,12 @@ node --experimental-strip-types tools/terrain_clusters.ts 12        # or list ma
 ```
 
 Re-clustering a map changes its cluster order, so its `k` labels must be checked again.
+
+To check every map for floating geometry (it should report 0):
+
+```bash
+npx tsx tools/terrain_float.ts            # or list map ids; --json for detail
+```
 
 ## Develop
 
