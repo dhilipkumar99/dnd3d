@@ -96,10 +96,10 @@ export const structVert = /* glsl */ `
     float tw = 0.94 + 0.06 * sin(uTime * 2.1 + aRand * 70.0);
     vColor = color * ao * (1.0 + isCap * 0.25) * tw;
     vColor += vec3(0.35, 0.6, 1.0) * scan * 0.22;
-    // spectral tint: keep the art's hue but wash it toward a pale moonlit blue
+    // default tint: wash walls toward a light brown, keeping a little of the art's shading
     float lum = dot(vColor, vec3(0.299, 0.587, 0.114));
-    vec3 spectral = mix(vec3(0.62, 0.78, 1.0), vec3(0.9, 0.95, 1.0), clamp(lum, 0.0, 1.0)) * (0.4 + 0.5 * lum);
-    vColor = mix(vColor, spectral, uTint * mix(0.45, 0.2, isSlab)) * mix(1.0, 1.0 + 0.5 * uTint, isCap);
+    vec3 spectral = mix(vec3(0.66, 0.5, 0.33), vec3(0.9, 0.78, 0.6), clamp(lum * 1.4, 0.0, 1.0)) * (0.75 + 0.35 * lum);
+    vColor = mix(vColor, spectral, uTint * mix(0.85, 0.2, isSlab)) * mix(1.0, 1.0 + 0.3 * uTint, isCap);
 
     float spacing = uStoryH / uLayers;
     float s = mix(max(uSize, spacing * 1.25), uSize, isCap);

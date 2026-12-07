@@ -65,7 +65,7 @@ A top-down plan only shows one level, so upper floors are *deduced*:
 `src/map/build.ts` makes two layers:
 
 - An opaque ground: 2×2 particles per cell coloured from the art, plus prop relief and a slab skirt.
-- A ghostly structure: wall columns through every storey, plus the upper floors. Wall faces are faint and washed toward a pale spectral blue. Wall tops and floor lines glow as crisp outlines, so every room stays readable through the walls. Heights are stored in storey units, so the *Story height* slider never needs a rebuild. The shader fades the storeys above the one in view.
+- A ghostly structure: wall columns through every storey, plus the upper floors. Wall faces are faint and washed toward a light brown (the wash fades out as *Wall opacity* nears 1, which shows the art's true colours). Wall tops and floor lines glow as crisp outlines, so every room stays readable through the walls. Heights are stored in storey units, so the *Story height* slider never needs a rebuild. The shader fades the storeys above the one in view.
 
 ### The forest
 

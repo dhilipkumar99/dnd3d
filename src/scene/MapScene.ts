@@ -636,7 +636,7 @@ export class MapScene {
     this.structMat.uniforms.uOpacity.value = solid ? 1 : op;
     // upper floors stay a little firmer than walls so storeys read, but never hide the rooms below
     this.structMat.uniforms.uSlabOpacity.value = solid ? 1 : Math.min(1, op * 1.3);
-    // the spectral wash fades out as walls approach solid
+    // the light-brown wash fades out as walls approach solid
     this.structMat.uniforms.uTint.value = solid ? 0 : 1 - smooth(0.35, 0.95, op);
     this.labelLayer.style.display = this.view.labels ? '' : 'none';
     if (scaleChanged) this.respawnTokens();
