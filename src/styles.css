@@ -207,7 +207,6 @@ body.ui-hidden .ui-toggle:hover { opacity: 1; }
 body.ui-hidden .topbar > :not(.ui-toggle),
 body.ui-hidden .panel,
 body.ui-hidden .drawer,
-body.ui-hidden .labels,
 body.ui-hidden .trash { display: none !important; }
 body.ui-hidden .topbar { justify-content: flex-end; }
 .ax-s b { color: #c89bff; } .ax-s input { accent-color: #c89bff; }

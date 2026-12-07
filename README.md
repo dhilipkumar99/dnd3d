@@ -33,7 +33,7 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | See through | *Wall opacity* (View) sets how ghostly walls and upper floors are. The default is see-through, and 1 makes them solid with true colours. *Story height* sets the height of each level |
 | Fix walls & floors | **B** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |
 | Outdoor maps | Figures stand on the ground, banks, decks and bridges. Tree crowns open up over any figure beneath them. *Terrain height* (View) exaggerates or flattens the hills, and *Tree cover* thins the canopy |
-| Clean view | The **eye** button (top right) or **U** hides every panel and label; click it again to bring them back |
+| Clean view | The **eye** button (top right) or **U** hides every panel, leaving only the scene and the figures' names; click it again to bring them back |
 | Cameras | **H** angled, **T** top-down, **E** eye level on the selected figure, Spin |
 | Share a scene | Export / Import writes or reads a `.dnd3d.json` file with the figures and wall edits |
 

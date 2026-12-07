@@ -377,7 +377,6 @@ export class App {
     };
     view('storyH', 'storySquares'); view('opacity', 'opacity'); view('figScale', 'figureScale'); view('relief', 'relief'); view('cover', 'cover');
     $('labels').onchange = (e) => { this.scene.setView({ labels: (e.target as HTMLInputElement).checked }); store.saveView(this.scene.view); };
-    $('hiq').onchange = (e) => { this.scene.setView({ quality: (e.target as HTMLInputElement).checked ? 'high' : 'low' }); store.saveView(this.scene.view); };
 
     // roster
     $('clearAll').onclick = () => {
@@ -515,7 +514,6 @@ export class App {
     ($('relief') as HTMLInputElement).value = String(v.relief);
     ($('cover') as HTMLInputElement).value = String(v.cover);
     ($('labels') as HTMLInputElement).checked = v.labels;
-    ($('hiq') as HTMLInputElement).checked = v.quality === 'high';
   }
 
   private syncWallInputs() {

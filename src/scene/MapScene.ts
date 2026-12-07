@@ -30,7 +30,6 @@ export interface ViewSettings {
   storySquares: number;
   /** wall and upper-floor opacity, 0..1 */
   opacity: number;
-  quality: 'high' | 'low';
   labels: boolean;
   /** figure size multiplier */
   figureScale: number;
@@ -110,7 +109,7 @@ export class MapScene {
   placeTemplate: Omit<TokenData, 'id' | 'x' | 'z' | 'rot' | 'name'> & { name?: string } = {
     allegiance: 'friendly', size: 'medium',
   };
-  view: ViewSettings = { storySquares: 2.4, opacity: 0.1, quality: 'high', labels: true, figureScale: 1.35, relief: 1, cover: 1 };
+  view: ViewSettings = { storySquares: 2.4, opacity: 0.1, labels: true, figureScale: 1.35, relief: 1, cover: 1 };
 
   /** the outdoor map in view, if any: its shape gives figures their footing */
   private terrain?: { shape: TerrainShape; spec: TerrainSpec; seed: number };
@@ -364,7 +363,7 @@ export class MapScene {
 
   private rebuildTerrain(intro: boolean) {
     const tr = this.terrain!;
-    const sub = this.view.quality === 'high' ? 2 : 1;
+    const sub = 2;
     const b = buildTerrain({ shape: tr.shape, color: this.color2!, sub, biome: tr.spec.biome, seed: tr.seed, crown: tr.spec.crown });
     for (const o of this.tObjs) { o.geometry.dispose(); this.scene.remove(o); }
     this.tObjs = [];
@@ -546,7 +545,7 @@ export class MapScene {
   private rebuild(intro: boolean) {
     if (this.terrain) { this.rebuildTerrain(intro); return; }
     if (!this.grid || !this.color2 || !this.plan) return;
-    const sub = this.view.quality === 'high' ? 2 : 1;
+    const sub = 2;
     const f = buildFloor({ grid: this.grid, walls: this.walls, color: this.color2, sub });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(f.position.subarray(0, f.count * 3), 3));
@@ -599,9 +598,9 @@ export class MapScene {
   }
 
   setView(v: Partial<ViewSettings>) {
-    const qualityChanged = v.quality && v.quality !== this.view.quality;
     const scaleChanged = v.figureScale !== undefined && v.figureScale !== this.view.figureScale;
     Object.assign(this.view, v);
+    delete (this.view as { quality?: unknown }).quality; // the old dense-particles toggle, from saved views
     this.applyStoryHeight();
     this.mapMat.uniforms.uRelief.value = this.view.relief;
     this.canopyMat.uniforms.uCover.value = this.view.cover;
@@ -619,7 +618,6 @@ export class MapScene {
     // the spectral wash fades out as walls approach solid
     this.structMat.uniforms.uTint.value = solid ? 0 : 1 - smooth(0.35, 0.95, op);
     this.labelLayer.style.display = this.view.labels ? '' : 'none';
-    if (qualityChanged) this.rebuild(false);
     if (scaleChanged) this.respawnTokens();
   }
 
