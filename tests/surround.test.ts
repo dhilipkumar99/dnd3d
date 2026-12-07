@@ -12,12 +12,13 @@ describe('surroundings', () => {
       const p = buildSurround(kind, w, h, sq, 7, [0.3, 0.3, 0.2]);
       expect(p.count).toBeGreaterThan(1000);
       expect(p.position.length).toBe(p.count * 3);
-      let inside = 0;
+      let inside = 0, bad = 0;
       for (let i = 0; i < p.count; i++) {
         const x = p.position[i * 3], y = p.position[i * 3 + 1], z = p.position[i * 3 + 2];
-        expect(Number.isFinite(x + y + z)).toBe(true);
+        if (!Number.isFinite(x + y + z)) bad++;
         if (Math.abs(x) < w / 2 - 1 && Math.abs(z) < h / 2 - 1) inside++;
       }
+      expect(bad).toBe(0);
       expect(inside).toBe(0);
     });
   }
