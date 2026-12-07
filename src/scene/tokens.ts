@@ -2,6 +2,7 @@
 // buildings, with a glowing aura that says whose side it's on.
 //   friendly: an armoured knight with sword, shield and cloak, in blue
 //   enemy:    a hulking horned brute with a great axe, in red
+//   other:    a hooded wanderer with a staff, green by default (or orange, yellow, indigo, violet)
 
 import * as THREE from 'three';
 import { columnFrag, columnVert, figureVert, glowFrag, motesVert, ringFrag, ringVert, structFrag } from './shaders';
@@ -26,20 +27,38 @@ export interface TokenData {
   y?: number;
   /** fine size multiplier on top of the size class, 0.25 to 4 */
   scale?: number;
+  /** colour of an 'other' figure (the rainbow less the allies' blue and the enemies' red) */
+  color?: OtherColor;
 }
+
+export type OtherColor = 'orange' | 'yellow' | 'green' | 'indigo' | 'violet';
+export const OTHER_COLORS: Record<OtherColor, { hex: string; label: string }> = {
+  orange: { hex: '#ff8a1f', label: 'Orange' },
+  yellow: { hex: '#ffd42a', label: 'Yellow' },
+  green: { hex: '#2fd65a', label: 'Green' },
+  indigo: { hex: '#5a46ff', label: 'Indigo' },
+  violet: { hex: '#b44dff', label: 'Violet' },
+};
+export const SIDES: Allegiance[] = ['friendly', 'enemy', 'other'];
 
 export const SCALE_MIN = 0.25, SCALE_MAX = 4;
 
-export const AURA: Record<Allegiance, string> = { friendly: '#2f8cff', enemy: '#ff2b3c' };
-export const SIDE_LABEL: Record<Allegiance, string> = { friendly: 'Ally', enemy: 'Enemy' };
+export const AURA: Record<Allegiance, string> = { friendly: '#2f8cff', enemy: '#ff2b3c', other: OTHER_COLORS.green.hex };
+
+/** a figure's colour: its side's, or for 'other' figures the colour picked for it */
+export function auraOf(d: { allegiance: Allegiance; color?: OtherColor }) {
+  return d.allegiance === 'other' ? OTHER_COLORS[d.color ?? 'green']?.hex ?? AURA.other : AURA[d.allegiance];
+}
+export const SIDE_LABEL: Record<Allegiance, string> = { friendly: 'Ally', enemy: 'Enemy', other: 'Other' };
 export const SIZE_SCALE: Record<SizeClass, number> = { tiny: 0.5, small: 0.8, medium: 1, large: 2, huge: 3 };
 
 /** saves from older versions had six kinds and a neutral side */
 export function normalizeToken(d: TokenData): TokenData {
-  const legacy = d as TokenData & { kind?: unknown; color?: unknown };
+  const legacy = d as TokenData & { kind?: unknown };
   delete legacy.kind;
-  delete legacy.color;
-  d.allegiance = d.allegiance === 'enemy' ? 'enemy' : 'friendly';
+  if (!SIDES.includes(d.allegiance)) d.allegiance = 'friendly';
+  // only 'other' figures carry a colour; older saves used the field for something else
+  if (d.allegiance !== 'other' || !(String(d.color) in OTHER_COLORS)) delete d.color;
   if (!(d.size in SIZE_SCALE)) d.size = 'medium';
   if (!(Number(d.y) > 0)) d.y = 0;
   const k = Number(d.scale);
@@ -93,7 +112,7 @@ export class Token {
 
   constructor(public data: TokenData, private square: number, uniforms: Shared) {
     normalizeToken(data);
-    const c = new THREE.Color(AURA[data.allegiance]);
+    const c = new THREE.Color(auraOf(data));
     this.ringMat = new THREE.ShaderMaterial({
       vertexShader: ringVert, fragmentShader: ringFrag, transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -154,7 +173,7 @@ export class Token {
   rebuild() {
     const d = normalizeToken(this.data);
     const sc = this.worldSize;
-    const aura = new THREE.Color(AURA[d.allegiance]);
+    const aura = new THREE.Color(auraOf(d));
     this.body.geometry = figureGeometry(d.allegiance);
     this.figure.scale.setScalar(sc);
     this.bodyMat.uniforms.uSize.value = 0.017 * sc;

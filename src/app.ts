@@ -1,5 +1,5 @@
 import { MapScene, uid, type Mode } from './scene/MapScene';
-import { AURA, SCALE_MAX, SCALE_MIN, SIDE_LABEL, type Allegiance, type SizeClass, type TokenData } from './scene/tokens';
+import { auraOf, OTHER_COLORS, SCALE_MAX, SCALE_MIN, SIDE_LABEL, SIDES, type Allegiance, type OtherColor, type SizeClass, type TokenData } from './scene/tokens';
 import type { AnalyzeOptions } from './map/analyze';
 import { rle, store, unrle, type SceneFile } from './store';
 import { storyConfig, storyLabels, type StoryConfig } from './data/stories';
@@ -15,11 +15,13 @@ interface MapInfo { id: string; title: string; w: number; h: number; src?: strin
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = import.meta.env.BASE_URL;
 
-// palette silhouettes: a knight with sword and shield, a horned brute with an axe
+// palette silhouettes: a knight with sword and shield, a horned brute with an axe, a hooded wanderer with a staff
 const ICONS: Record<Allegiance, string> = {
   friendly: '<path d="M16 3.5a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4ZM11.5 11h9l1.2 8.5h-2.2V29h-2.6v-7h-1.8v7h-2.6v-9.5H10.3Zm12.2-5.6 1.3.6-3.4 10.5-1.3-.5ZM6 12.5h4.6v6.5L8.3 21 6 19Z"/>',
   enemy: '<path d="M10 3l3.2 4.2h5.6L22 3l.6 5.2-2.2 2.6a4.4 4.4 0 0 1-8.8 0L9.4 8.2ZM8.5 12.5l7.5 1.6 7.5-1.6 2 7.5-3.5 1.2V29h-3.3v-6h-5.4v6H10v-7.8L6.5 20Zm18-7.5 1.6.4-1.4 10.6h2.6l-1 3.4h-2.8Z"/>',
+  other: '<path d="M14.5 3c3.2 0 5.3 2.6 5.3 5.6V11.5H9.2V8.6C9.2 5.6 11.3 3 14.5 3ZM9 12.6h11l3 16.4H6ZM25.6 3.6a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6ZM24.9 8.9h1.4V29h-1.4Z"/>',
 };
+const SIDE_NAME: Record<Allegiance, string> = { friendly: 'Friendly', enemy: 'Enemy', other: 'Other' };
 
 /** W A S D pan the camera, as the arrow keys do */
 const WASD: Record<string, string> = { w: 'arrowup', a: 'arrowleft', s: 'arrowdown', d: 'arrowright' };
@@ -33,6 +35,8 @@ export class App {
   /** storey count the user picked for this map (undefined = the deduced default) */
   private storyOverride?: number;
   private placeSide: Allegiance = 'friendly';
+  /** the colour new 'other' figures are placed in */
+  private otherColor: OtherColor = 'green';
   /** the drawer's open subcategory, "category/sub"; none open until the user picks one */
   private openSub: string | null = null;
   private toastTimer = 0;
@@ -185,20 +189,53 @@ export class App {
 
   private buildPalette() {
     const box = $('kinds');
-    (['friendly', 'enemy'] as Allegiance[]).forEach((k) => {
+    const keys: Record<Allegiance, string> = { friendly: 'F', enemy: 'X', other: 'O' };
+    SIDES.forEach((k) => {
       const b = document.createElement('button');
       b.className = `kind ${k}`;
       b.dataset.kind = k;
-      b.title = k === 'friendly' ? 'Place an ally' : 'Place an enemy';
-      b.innerHTML = `<svg viewBox="0 0 32 32" fill="${AURA[k]}">${ICONS[k]}</svg>${k === 'friendly' ? 'Friendly' : 'Enemy'}`;
+      b.title = `Place ${k === 'friendly' ? 'an ally' : k === 'enemy' ? 'an enemy' : 'someone else: a bystander, a third faction'} (${keys[k]})`;
+      b.innerHTML = `<svg viewBox="0 0 32 32">${ICONS[k]}</svg>${SIDE_NAME[k]}`;
       b.onclick = () => this.pickKind(k);
       box.appendChild(b);
     });
+    this.paintKinds();
+    this.renderSwatches('placeColors', this.otherColor, (c) => {
+      this.otherColor = c;
+      this.scene.placeTemplate.color = c;
+      this.paintKinds();
+      this.pickKind('other');
+    });
+  }
+
+  /** the palette's silhouettes take each side's colour (Other's as currently picked) */
+  private paintKinds() {
+    document.querySelectorAll<HTMLElement>('.kind').forEach((b) => {
+      const k = b.dataset.kind as Allegiance;
+      b.style.setProperty('--c', auraOf({ allegiance: k, color: this.otherColor }));
+    });
+  }
+
+  /** a row of colour dots for 'other' figures */
+  private renderSwatches(id: string, current: OtherColor, pick: (c: OtherColor) => void) {
+    const box = $(id);
+    box.innerHTML = '';
+    for (const [c, { hex, label }] of Object.entries(OTHER_COLORS) as [OtherColor, { hex: string; label: string }][]) {
+      const b = document.createElement('button');
+      b.className = 'swatch' + (c === current ? ' on' : '');
+      b.style.setProperty('--c', hex);
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.onclick = () => { box.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('on', s === b)); pick(c); };
+      box.appendChild(b);
+    }
   }
 
   private pickKind(k: Allegiance) {
     this.placeSide = k;
     this.scene.placeTemplate.allegiance = k;
+    this.scene.placeTemplate.color = this.otherColor;
+    $('placeColorRow').hidden = k !== 'other';
     document.querySelectorAll('.kind').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.kind === k));
     this.setMode('place');
   }
@@ -215,6 +252,13 @@ export class App {
       ($('selName') as HTMLInputElement).value = t.name;
       ($('selSize') as HTMLSelectElement).value = t.size;
       this.setSeg('selSide', t.allegiance);
+      $('selColorRow').hidden = t.allegiance !== 'other';
+      $('selSide').querySelector<HTMLElement>('.other')!.style.setProperty('--c', auraOf({ allegiance: 'other', color: t.color }));
+      this.renderSwatches('selColors', t.color ?? 'green', (c) => {
+        const id = this.scene.selectedId;
+        if (id) this.scene.updateToken(id, { color: c });
+        $('selSide').querySelector<HTMLElement>('.other')!.style.setProperty('--c', OTHER_COLORS[c].hex);
+      });
       this.showPosition(t);
     }
     this.renderRoster();
@@ -251,12 +295,12 @@ export class App {
       ul.appendChild(li);
       return;
     }
-    const order: Allegiance[] = ['friendly', 'enemy'];
+    const order = SIDES;
     list.sort((a, b) => order.indexOf(a.allegiance) - order.indexOf(b.allegiance) || a.name.localeCompare(b.name));
     for (const t of list) {
       const li = document.createElement('li');
       if (t.id === this.scene.selectedId) li.className = 'on';
-      li.innerHTML = `<span class="dot" style="background:${AURA[t.allegiance]};box-shadow:0 0 8px ${AURA[t.allegiance]}"></span><span class="nm"></span><button class="x" title="Remove">×</button>`;
+      li.innerHTML = `<span class="dot" style="background:${auraOf(t)};box-shadow:0 0 8px ${auraOf(t)}"></span><span class="nm"></span><button class="x" title="Remove">×</button>`;
       li.querySelector('.nm')!.textContent = t.name;
       li.onclick = () => this.scene.selectById(t.id, true);
       (li.querySelector('.x') as HTMLButtonElement).onclick = (e) => { e.stopPropagation(); this.scene.removeToken(t.id); };
@@ -299,7 +343,16 @@ export class App {
     // selected token
     const sel = () => this.scene.selectedId;
     $('selName').oninput = (e) => { const id = sel(); if (id) this.scene.updateToken(id, { name: (e.target as HTMLInputElement).value }); };
-    this.segHandler('selSide', (v) => { const id = sel(); if (id) this.scene.updateToken(id, { allegiance: v as Allegiance }); });
+    this.segHandler('selSide', (v) => {
+      const id = sel();
+      if (!id) return;
+      const t = this.scene.tokenList().find((x) => x.id === id);
+      const side = v as Allegiance;
+      // a figure turned 'other' keeps its colour, or starts green
+      this.scene.updateToken(id, side === 'other' ? { allegiance: side, color: t?.color ?? 'green' } : { allegiance: side, color: undefined });
+      const now = this.scene.tokenList().find((x) => x.id === id);
+      if (now) this.showSelected(now);
+    });
     $('selSize').onchange = (e) => { const id = sel(); if (id) this.scene.updateToken(id, { size: (e.target as HTMLSelectElement).value as SizeClass }); };
     for (const ax of ['x', 'y', 'z'] as const) {
       $(`sel${ax.toUpperCase()}`).oninput = (e) => {
@@ -424,6 +477,7 @@ export class App {
       case 'p': this.pickKind(this.placeSide); break;
       case 'f': this.pickKind('friendly'); break;
       case 'x': this.pickKind('enemy'); break;
+      case 'o': this.pickKind('other'); break;
       case 'b': if (!this.scene.isTerrain) this.setMode('walls'); break;
       case 'm': $('mapsToggle').click(); break;
       case 'u': this.toggleUi(); break;
@@ -467,7 +521,7 @@ export class App {
     else document.querySelectorAll('.kind').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.kind === this.placeSide));
     $('placeHint').textContent = m === 'place'
       ? 'Click the map to place. Press Esc or V when done.'
-      : 'Pick Friendly (F) or Enemy (X), then click the map. Drag figures to move them.';
+      : 'Pick Friendly (F), Enemy (X) or Other (O), then click the map. Drag figures to move them.';
   }
 
   /** hide or show every panel and label, leaving just the scene and the eye button */

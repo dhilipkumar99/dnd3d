@@ -19,7 +19,7 @@ function mulberry32(a: number) {
   };
 }
 
-export type FigureModel = 'friendly' | 'enemy';
+export type FigureModel = 'friendly' | 'enemy' | 'other';
 
 export interface FigurePoints {
   position: Float32Array;
@@ -267,6 +267,45 @@ function enemyParts(): { parts: Part[]; eyes: V[] } {
   return { parts, eyes };
 }
 
+/** a hooded wanderer in a long robe, leaning on a tall staff topped with an orb */
+function otherParts(): { parts: Part[]; eyes: V[] } {
+  const pose: Pose = {
+    lean: 0.04, bulk: 0.95, shoulderW: 0.95, head: [0, 0.925, 0.012],
+    hip: [[-0.06, 0.49, 0], [0.06, 0.49, 0]],
+    knee: [[-0.066, 0.275, 0.01], [0.07, 0.275, 0]],
+    ankle: [[-0.078, 0.055, -0.006], [0.084, 0.055, -0.012]],
+    shoulder: [[-0.15, 0.79, -0.004], [0.15, 0.79, -0.004]],
+    elbow: [[-0.19, 0.625, 0.01], [0.205, 0.65, 0.03]],
+    wrist: [[-0.2, 0.47, 0.06], [0.222, 0.6, 0.118]],
+  };
+  const U = leaner(pose.lean, 0.5);
+  const parts: Part[] = [];
+  body(pose, parts, U);
+  const G = (d: SDF, shade: number) => parts.push({ d, shade, group: 'gear' });
+  const h = pose.head;
+  // deep hood, open at the face, and a cowl over the shoulders
+  G(ellipsoid(U(add(h, [0, 0.022, -0.026])), [0.082, 0.09, 0.088]), 0.55);
+  G(ellipsoid(U(add(h, [0, -0.07, -0.03])), [0.1, 0.05, 0.085]), 0.5);
+  G(ellipsoid(U([0, 0.79, -0.01]), [0.19, 0.06, 0.1]), 0.5);
+  // the long robe, flaring to the ground, with a sash and its hanging tail
+  G(ellipsoid(U([0, 0.68, 0.004]), [0.128, 0.13, 0.09]), 0.45);
+  G(limb([0, 0.56, 0], [0, 0.04, -0.01], 0.105, 0.19), 0.42);
+  G(ellipsoid(U([0, 0.56, 0.004]), [0.118, 0.022, 0.088]), 0.8);
+  G(obox([0.05, 0.44, 0.086], norm([1, 0, 0.2]), norm([0, 1, 0.1]), [0.018, 0.1, 0.005]), 0.75);
+  // wide sleeves over the forearms
+  for (const s of [0, 1]) G(limb(U(lerp(pose.elbow[s], pose.wrist[s], 0.1)), U(lerp(pose.elbow[s], pose.wrist[s], 0.85)), 0.036, 0.05), 0.45);
+  // a satchel at the left hip
+  G(obox([-0.13, 0.47, 0.02], norm([0.3, 0, 1]), [0, 1, 0], [0.05, 0.045, 0.022]), 0.6);
+  // the staff, gripped in the right hand, with a knotted head and an orb
+  const foot: V = [0.24, 0.0, 0.13], top: V = [0.232, 1.03, 0.118];
+  G(limb(foot, top, 0.011, 0.013), 0.55);
+  G(ellipsoid(lerp(foot, top, 0.93), [0.02, 0.03, 0.02]), 0.6);
+  G(ellipsoid(add(top, [0, 0.03, 0]), [0.032, 0.032, 0.032]), 1);
+  // eyes glinting in the hood's shadow
+  const eyes = [-1, 1].map((sx) => U(add(h, [sx * 0.021, 0.0, 0.058])));
+  return { parts, eyes };
+}
+
 // ───────────────────────── sampling ─────────────────────────
 
 function evaluate(parts: Part[], x: number, y: number, z: number): [number, number] {
@@ -288,12 +327,13 @@ const cache = new Map<FigureModel, FigurePoints>();
 export function figurePoints(model: FigureModel): FigurePoints {
   const hit = cache.get(model);
   if (hit) return hit;
-  const rng = mulberry32(model === 'friendly' ? 11 : 23);
+  const rng = mulberry32(model === 'friendly' ? 11 : model === 'enemy' ? 23 : 37);
   let parts: Part[], eyes: V[] = [];
   if (model === 'friendly') parts = friendlyParts();
-  else ({ parts, eyes } = enemyParts());
+  else if (model === 'enemy') ({ parts, eyes } = enemyParts());
+  else ({ parts, eyes } = otherParts());
 
-  const target = model === 'friendly' ? 6500 : 7500;
+  const target = model === 'friendly' ? 6500 : model === 'enemy' ? 7500 : 7000;
   const band = 0.006, e = 0.0015;
   const box = { x0: -0.42, x1: 0.42, y0: -0.01, y1: 1.12, z0: -0.2, z1: 0.36 };
   const pos: number[] = [], nor: number[] = [], shd: number[] = [], glw: number[] = [], lay: number[] = [];

@@ -10,7 +10,8 @@ upper floors get them. Walls and upper floors are translucent so you can see int
 rooms on every storey. You can place small figures on the board and drag them
 around. There is one figure per side, a spectral particle humanoid in the same ghostly
 material as the walls: allies are a **blue** armoured knight (sword, shield, cloak) and
-enemies a **red** horned brute with a great axe, each standing in an aura of its colour.
+enemies a **red** horned brute with a great axe, and others a hooded wanderer with a staff
+(green, or orange, yellow, indigo or violet), each standing in an aura of its colour.
 
 The renderer comes from the same family as
 [brainiact](https://github.com/dhilipkumar99/brainiact) and
@@ -24,12 +25,12 @@ sprites sized in world units, a fly-in intro and a scan sweep, with orbit, pan a
 | Name | **PanGaia** sits in a gilded nameplate at the top centre |
 | Pick a map | Click the gold hexagon (top left) or press **M**. The drawer lists **Buildings** (57 floor plans in 7 groups, such as Taverns & Trade or Dungeons & Lairs) and **Terrain** (59 outdoor battlefields in 10 groups, such as Forests, Coasts & Islands or Snow & Ice) as small tabs. Every tab starts closed. Click one to show its maps and again to close it, or search all maps by name. A dot marks the group of the map in view. You can also upload your own image (read as a building) |
 | Orbit / pan / zoom | Left-drag / right-drag / scroll. Hold the **arrow keys** or **W A S D** to pan |
-| Place figures | Pick **Friendly** (**F**) or **Enemy** (**X**), choose a size, then click the board |
+| Place figures | Pick **Friendly** (**F**), **Enemy** (**X**) or **Other** (**O**), choose a size, then click the board. Other figures (bystanders, a third faction) are green by default; the dots under the buttons switch them to orange, yellow, indigo or violet |
 | Move a figure | Drag it across the floor, or select it and drag the **X / Y / Z** gizmo arrows (red east–west, green up–down, blue north–south), as in brainiact's scalpel. The *Selected* panel has X/Y/Z sliders in feet. **Shift+arrows** move it a square; **Alt+↑/↓** raise or lower it (flying, on a ledge) |
 | Resize a figure | The **⤢** slider in *Selected* scales that one figure from 0.25× to 4× on top of its size class (double-click resets to 1×) |
 | Turn a figure | Select it and switch the handles to **Turn** (**G**), then drag the ring; or use the facing slider, or **Q** / **R** (45°, Shift for 15°) |
 | Delete a figure | Hover it and click the small trash icon by its name, or **Del**, or *Remove* |
-| Edit a figure | Click it: rename it, change its side or size, move or turn it, copy it (**C**) or remove it (**Del**) |
+| Edit a figure | Click it: rename it, change its side (and an Other figure's colour) or size, move or turn it, copy it (**C**) or remove it (**Del**) |
 | Stories | The **Stories** panel lists the levels (top first). Pick one to view up to it; levels above it are ghosted (or hidden), and new figures go on it. **1** to **6**, **[** and **]** switch levels. **−** / **+** change the storey count |
 | See through | *Wall opacity* (View) sets how ghostly walls and upper floors are. The default is see-through, and 1 makes them solid with true colours. *Story height* sets the height of each level |
 | Fix walls & floors | **B** opens the brush. *Walls* adds or erases walls; *Upper floor* adds or erases the floor of every storey above the ground. Shift-drag erases. On uploaded maps, *Detection* and *Walls are* re-run the detector |

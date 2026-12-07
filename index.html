@@ -49,6 +49,7 @@
       <section id="secFigures">
         <h3>Figures</h3>
         <div class="kinds" id="kinds"></div>
+        <div class="row swatch-row" id="placeColorRow" hidden><span>Other colour</span><div class="swatches" id="placeColors"></div></div>
         <div class="row">
           <label>Size
             <select id="placeSize">
@@ -57,7 +58,7 @@
             </select>
           </label>
         </div>
-        <p class="hint" id="placeHint">Pick Friendly (F) or Enemy (X), then click the map. Figures go on the storey in view. Drag a figure, or its X/Y/Z arrows, to move it.</p>
+        <p class="hint" id="placeHint">Pick Friendly (F), Enemy (X) or Other (O), then click the map. Figures go on the storey in view. Drag a figure, or its X/Y/Z arrows, to move it.</p>
       </section>
 
       <section id="secStories">
@@ -80,7 +81,9 @@
         <div class="seg" id="selSide">
           <button data-side="friendly" class="friendly">Friendly</button>
           <button data-side="enemy" class="enemy">Enemy</button>
+          <button data-side="other" class="other">Other</button>
         </div>
+        <div class="row swatch-row" id="selColorRow" hidden><span>Colour</span><div class="swatches" id="selColors"></div></div>
         <div class="row">
           <label>Size
             <select id="selSize">

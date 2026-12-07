@@ -31,7 +31,7 @@ function borderColor(rgb: Uint8Array, w: number, h: number): [number, number, nu
   }
   return [r / n / 255 * 0.8, g / n / 255 * 0.8, b / n / 255 * 0.8];
 }
-import { AURA, Token, type Allegiance, type TokenData } from './tokens';
+import { auraOf, Token, type TokenData } from './tokens';
 
 export type Mode = 'select' | 'place' | 'walls';
 
@@ -746,6 +746,7 @@ export class MapScene {
     if (!lab) return;
     lab.textContent = t.data.name;
     lab.dataset.side = t.data.allegiance;
+    lab.style.borderColor = `${auraOf(t.data)}99`;
   }
 
   private select(t: Token | null) {
@@ -987,6 +988,7 @@ export class MapScene {
         const d: TokenData = {
           id: uid(), name: this.placeTemplate.name ?? 'Figure',
           allegiance: this.placeTemplate.allegiance, size: this.placeTemplate.size,
+          ...(this.placeTemplate.allegiance === 'other' ? { color: this.placeTemplate.color ?? 'green' } : {}),
           x: p.x, z: p.z, rot: Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z), level,
         };
         this.onPlace?.(d);
@@ -1011,7 +1013,7 @@ export class MapScene {
     } else {
       const s = this.square * this.view.figureScale * ({ tiny: 0.5, small: 0.8, medium: 1, large: 2, huge: 3 })[this.placeTemplate.size] * 1.5;
       this.cursor.scale.set(s, s, 1);
-      this.cursorMat.uniforms.uColor.value.set(AURA[this.placeTemplate.allegiance as Allegiance]);
+      this.cursorMat.uniforms.uColor.value.set(auraOf(this.placeTemplate));
     }
   }
 
